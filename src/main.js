@@ -38,7 +38,8 @@ let modelRoot = null, bounds = new THREE.Box3(), model = null, objectCount = 0;
 let roofParts = [], labelParts = [], colliders = [], interactables = [];
 let mode = 'orbit', yaw = 0, pitch = 0, lastTime = performance.now(), fpsTime = performance.now(), frames = 0;
 const held = new Set();
-const clock = new THREE.Clock();
+let loading = false;
+let floorBoxes = [];
 const standingHeight = 1.65;
 const player = new THREE.Vector3(5, standingHeight, 5);
 let toastTimeout = 0;
@@ -105,9 +106,10 @@ function makeMaterial(item, textures, cache) {
     const texture = loader.load(textures[item.texture], undefined, undefined, () => {});
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.generateMipmaps = false;
     texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
-    material = new THREE.MeshStandardMaterial({ map: texture, roughness: .88, metalness: 0, alphaTest: .14, side: THREE.DoubleSide });
+    material = new THREE.MeshStandardMaterial({ map: texture, roughness: .88, metalness: 0, alphaTest: .14, side: THREE.FrontSide });
   } else {
     const name = item.block || '';
     const isGlass = /glass/i.test(name);
@@ -147,7 +149,10 @@ function addScene(data) {
     scene.remove(modelRoot);
     modelRoot.traverse(obj => {
       if (obj.isMesh || obj.isInstancedMesh) {
-        if (obj.geometry !== blockBox && obj.geometry !== headBox) obj.geometry?.dispose();
+        if (obj.isInstancedMesh) obj.dispose();
+        if (obj.geometry !== blockBox && obj.geometry !== headBox) {
+          obj.geometry?.dispose(); obj.material?.map?.dispose(); obj.material?.dispose();
+        }
       }
     });
     modelRoot.userData.materials?.forEach(mat => { mat.map?.dispose(); mat.dispose(); });
@@ -155,7 +160,7 @@ function addScene(data) {
   model = data;
   modelRoot = new THREE.Group();
   scene.add(modelRoot);
-  roofParts = []; labelParts = []; colliders = []; interactables = [];
+  roofParts = []; labelParts = []; colliders = []; interactables = []; floorBoxes = [];
   objectCount = data.nodes.length;
   const cache = new Map(), batches = new Map(), leafGroups = new Map();
   bounds.makeEmpty();
@@ -172,7 +177,8 @@ function addScene(data) {
     if (box.isEmpty() || !Number.isFinite(box.min.x)) continue;
     bounds.union(box);
     // Static wall segment AABBs are deliberately an approximation, not final physics.
-    if (node.layer === 'Стены' && box.max.y > .7 && box.min.y < 2.4) colliders.push(box);
+    if (/фундамент|полы|пол помещения/i.test(node.layer) && box.max.y < 1) floorBoxes.push(box);
+    if (!node.leaf && /стены|двери|окна/i.test(node.layer) && box.max.y > .15 && box.min.y < 2.4) colliders.push(box);
     const mat = makeMaterial(node, data.textures, cache);
     const geo = node.kind === 'head' ? headBox : blockBox;
     if (node.leaf && node.leaf.doorId) {
@@ -203,10 +209,11 @@ function addScene(data) {
   }
   for (const batch of batches.values()) {
     const instanced = new THREE.InstancedMesh(batch.geometry, batch.material, batch.nodes.length);
-    instanced.frustumCulled = false;
+    instanced.frustumCulled = true;
     instanced.name = batch.layer;
     batch.nodes.forEach((node, i) => instanced.setMatrixAt(i, node.matrix));
     instanced.instanceMatrix.needsUpdate = true;
+    instanced.computeBoundingSphere();
     instanced.visible = category(batch.layer) === 'roof' ? $('roofToggle').checked : true;
     if (category(batch.layer) === 'roof') roofParts.push(instanced);
     modelRoot.add(instanced);
@@ -262,12 +269,18 @@ function resetCamera() {
   spawnPlayer(center);
   if (mode === 'walk') camera.position.copy(player);
 }
+function floorAt(x,z) {
+  let y = -Infinity;
+  for (const b of floorBoxes) if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z) y = Math.max(y,b.max.y);
+  return Number.isFinite(y) ? y : null;
+}
 function spawnPlayer(center) {
   player.set(center.x, standingHeight, center.z);
   for (let radius = 0; radius <= 5; radius += .25) {
     for (let a = 0; a < 16; a++) {
       const x = center.x + radius * Math.cos(a * Math.PI / 8), z = center.z + radius * Math.sin(a * Math.PI / 8);
-      if (!blocked(x, z)) { player.set(x, standingHeight, z); return; }
+      const floor = floorAt(x,z);
+      if (!blocked(x, z) && (!floorBoxes.length || floor !== null)) { player.set(x, standingHeight + (floor ?? 0), z); return; }
     }
   }
 }
@@ -276,26 +289,36 @@ function blocked(x, z) {
   const r = .22;
   for (let i = 0; i < colliders.length; i++) {
     const b = colliders[i];
-    if (b.max.y < .45 || b.min.y > 1.9) continue;
+    if (b.max.y < player.y - standingHeight + .15 || b.min.y > player.y + .15) continue;
     if (x + r > b.min.x && x - r < b.max.x && z + r > b.min.z && z - r < b.max.z) return true;
+  }
+  for (const door of interactables) {
+    door.pivot.updateWorldMatrix(true,true);
+    for (const mesh of door.spin.children) {
+      const b = mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+      if (b.max.y > player.y-standingHeight+.15 && b.min.y < player.y+.15 && x+r>b.min.x && x-r<b.max.x && z+r>b.min.z && z-r<b.max.z) return true;
+    }
   }
   return false;
 }
 function interact() {
-  if (mode !== 'walk' || !model) return;
+  if (mode !== 'walk' || !model || document.pointerLockElement !== renderer.domElement) return;
   let closest, best = 2.3;
   for (const door of interactables) {
     const p = door.pivot.getWorldPosition(new THREE.Vector3());
-    const dist = p.distanceTo(player);
+    const dist = Math.hypot(p.x-player.x,p.z-player.z);
     if (dist < best) { best = dist; closest = door; }
   }
   if (!closest) { toast('Рядом нет двери'); return; }
-  if (closest.info?.properties?.locked === 'true') { toast('Дверь заперта'); return; }
+  if ([true,'true'].includes(closest.info?.properties?.locked)) { toast('Дверь заперта'); return; }
   closest.open = !closest.open;
   toast(closest.open ? 'Дверь открывается' : 'Дверь закрывается');
 }
 async function load(file) {
-  if (!file) return;
+  if (!file || loading) return;
+  loading = true;
+  held.clear();
+  if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
   setLoading(true, 'Распаковка и чтение BDEngine...');
   try {
     await new Promise(resolve => setTimeout(resolve, 40));
@@ -303,12 +326,13 @@ async function load(file) {
     $('loadingDetail').textContent = 'Построение геометрии и материалов...';
     await new Promise(resolve => setTimeout(resolve, 40));
     const data = extractScene(root);
+    setMode('orbit');
     addScene(data);
   } catch (error) {
     console.error(error);
     setStatus('Ошибка импорта');
     toast(error.message || 'Не удалось прочитать файл');
-  } finally { setLoading(false); }
+  } finally { loading = false; setLoading(false); $('fileInput').value = ''; }
 }
 $('openFile').onclick = $('heroOpen').onclick = () => $('fileInput').click();
 $('fileInput').onchange = e => load(e.target.files?.[0]);
@@ -319,6 +343,7 @@ $('roofToggle').onchange = e => roofParts.forEach(obj => obj.visible = e.target.
 $('labelsToggle').onchange = e => labelParts.forEach(obj => obj.visible = e.target.checked);
 $('lightToggle').onchange = e => testLights.forEach(obj => obj.visible = e.target.checked);
 window.addEventListener('keydown', e => {
+  if (mode !== 'walk' || document.pointerLockElement !== renderer.domElement) return;
   if (/^(Key[WASDE]|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)) e.preventDefault();
   held.add(e.code);
   if (e.code === 'KeyE' && !e.repeat) interact();
@@ -347,8 +372,13 @@ function updateWalk(dt) {
     const speed = held.has('ShiftLeft') || held.has('ShiftRight') ? 5.2 : 2.7;
     const dx = (Math.cos(yaw) * side - Math.sin(yaw) * forward) / len * speed * dt;
     const dz = (-Math.sin(yaw) * side - Math.cos(yaw) * forward) / len * speed * dt;
-    if (!blocked(player.x + dx, player.z)) player.x += dx;
-    if (!blocked(player.x, player.z + dz)) player.z += dz;
+    const steps = Math.max(1, Math.ceil(Math.hypot(dx,dz)/.06));
+    for(let i=0;i<steps;i++) {
+      if (!blocked(player.x + dx/steps, player.z)) player.x += dx/steps;
+      if (!blocked(player.x, player.z + dz/steps)) player.z += dz/steps;
+    }
+    const floor = floorAt(player.x,player.z);
+    if (floor !== null) player.y = floor + standingHeight;
   }
   camera.position.copy(player);
 }
