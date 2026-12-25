@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { decodeFile, extractScene } from './importer.js?v=0.1.3';
+import { decodeFile } from './bde/decoder.js';
+import { extractScene } from './bde/importer.js';
+import { headBox, blockBox, computeBounds } from './bde/geometry.js';
+import { makeMaterial, makeText } from './bde/materials.js';
+import { indexBox, nearby } from './core/spatial-grid.js';
+import { createLighting } from './systems/lighting.js';
+import { tickDoors } from './systems/doors.js';
 
 const $ = id => document.getElementById(id);
 const viewport = $('viewport');
@@ -21,70 +27,9 @@ orbit.enableDamping = true;
 orbit.dampingFactor = .08;
 orbit.target.set(5, 0, 5);
 orbit.maxDistance = 150;
-const hemi = new THREE.HemisphereLight('#cfebf3', '#65594e', 2.0);
-scene.add(hemi);
-const sun = new THREE.DirectionalLight('#e4e6d7', 2.6);
-sun.position.set(-25, 45, 20);
-scene.add(sun);
-const testLights = [];
-function configureLights(data,center,size) {
-  for(const light of testLights) {
-    scene.remove(light);
-    light.shadow.dispose();
-    light.dispose();
-    if(light.isSpotLight) scene.remove(light.target);
-  }
-  testLights.length=0;
-  const number=(v,fallback,min,max)=>{
-    const n=Number(v);
-    return v==null||v===''||!Number.isFinite(n)?fallback:THREE.MathUtils.clamp(n,min,max);
-  };
-  const markers=data.markers.filter(m=>['point','spot','light'].includes(String(m.properties.type).toLowerCase()));
-  const specs=markers.length?markers.slice(0,16):[
-    {position:new THREE.Vector3(center.x-size.x*.22,2.3,center.z),properties:{color:'#ffd29c',brightness:34,distance:16}},
-    {position:new THREE.Vector3(center.x+size.x*.2,2.3,center.z),properties:{color:'#9cd5ee',brightness:27,distance:14}}
-  ];
-  for(const m of specs) {
-    const p=m.properties;
-    const color=new THREE.Color('#fff0d5');
-    if(typeof p.color==='string' && /^#[0-9a-f]{6}$/i.test(p.color)) color.set(p.color);
-    const intensity=number(p.brightness,20,0,500);
-    const distance=number(p.distance,8,.2,40);
-    const spot=String(p.type).toLowerCase()==='spot';
-    const light=spot?new THREE.SpotLight(color,intensity,distance,THREE.MathUtils.degToRad(number(p.angle,90,2,170)/2),.25,2):new THREE.PointLight(color,intensity,distance,2);
-    light.position.copy(m.position);
-    if(spot) {
-      light.target.position.copy(m.position).add(new THREE.Vector3(number(p.dirX,0,-1,1),number(p.dirY,-1,-1,1),number(p.dirZ,0,-1,1)));
-      scene.add(light.target);
-    }
-    light.userData={baseIntensity:intensity,group:String(p.group||'main'),flicker:p.flicker===true||p.flicker==='true',phase:testLights.length*2.37};
-    light.shadow.mapSize.set(512,512);
-    light.shadow.camera.near=.08;
-    light.shadow.camera.far=distance;
-    light.shadow.bias=-.00015;
-    light.shadow.normalBias=.015;
-    scene.add(light);
-    testLights.push(light);
-  }
-  $('lights').textContent=String(testLights.length);
-}
+const lighting=createLighting(scene,renderer);
 function updateLighting() {
-  const quality=$('shadowQuality').value;
-  renderer.shadowMap.enabled=quality!=='off';
-  for(const [i,light] of testLights.entries()) {
-    light.visible=$('lightToggle').checked && ($('powerToggle').checked || light.userData.group==='emergency');
-    light.castShadow=quality!=='off' && i<4;
-    const size=quality==='high'?1024:512;
-    if(light.shadow.mapSize.x!==size) {
-      light.shadow.map?.dispose(); light.shadow.map=null;
-      light.shadow.mapSize.set(size,size);
-    }
-    light.shadow.needsUpdate=true;
-  }
-  const interior=$('interiorLight').checked;
-  hemi.intensity=interior?.22:2;
-  sun.intensity=interior?0:2.6;
-  modelRoot?.traverse(o=>{if(o.isMesh) o.material.needsUpdate=true;});
+  lighting.update({quality:$('shadowQuality').value,enabled:$('lightToggle').checked,power:$('powerToggle').checked,interior:$('interiorLight').checked},modelRoot);
 }
 const ground = new THREE.GridHelper(120, 120, '#395765', '#263e49');
 ground.position.y = -.51;
@@ -97,17 +42,6 @@ const held = new Set();
 let loading = false;
 let floorBoxes = [];
 const wallGrid = new Map(), floorGrid = new Map();
-const cellSize = 2;
-function indexBox(grid,b) {
-  for(let x=Math.floor(b.min.x/cellSize);x<=Math.floor(b.max.x/cellSize);x++) for(let z=Math.floor(b.min.z/cellSize);z<=Math.floor(b.max.z/cellSize);z++) {
-    const key=x+','+z; if(!grid.has(key)) grid.set(key,[]); grid.get(key).push(b);
-  }
-}
-function nearby(grid,x,z,r=0) {
-  const result=new Set();
-  for(let i=Math.floor((x-r)/cellSize);i<=Math.floor((x+r)/cellSize);i++) for(let j=Math.floor((z-r)/cellSize);j<=Math.floor((z+r)/cellSize);j++) for(const b of grid.get(i+','+j)||[]) result.add(b);
-  return result;
-}
 const standingHeight = 1.65;
 const player = new THREE.Vector3(5, standingHeight, 5);
 let toastTimeout = 0;
@@ -136,81 +70,10 @@ function resize() {
 new ResizeObserver(resize).observe(viewport);
 resize();
 
-function headGeometry() {
-  const geometry = new THREE.BoxGeometry(.5, .5, .5);
-  geometry.translate(0, -.25, 0);
-  const uv = geometry.attributes.uv;
-  // Standard Minecraft 64x64 skin: right, left, top, bottom, front, back.
-  // BDEngine head front faces local -Z; Three.js box order is +X,-X,+Y,-Y,+Z,-Z.
-  const regions = [[0, 8], [16, 8], [8, 0], [16, 0], [24, 8], [8, 8]];
-  for (let face = 0; face < 6; face++) {
-    const [x, y] = regions[face];
-    for (let i = 0; i < 4; i++) {
-      const j = face * 4 + i;
-      const u = .0625 + uv.getX(j) * .875, v = .0625 + uv.getY(j) * .875;
-      uv.setXY(j, (x + u * 8) / 64, (64 - y - 8 + v * 8) / 64);
-    }
-  }
-  uv.needsUpdate = true;
-  return geometry;
-}
-const headBox = headGeometry();
-const blockBox = new THREE.BoxGeometry(1, 1, 1).translate(.5, .5, .5);
-const loader = new THREE.TextureLoader();
-const blockColors = {
-  stone: '#8b9090', gray_concrete: '#777d80', light_gray_concrete: '#a4a8a2',
-  white_concrete: '#dbdad0', oak_planks: '#957858', spruce_planks: '#62523f',
-  dark_oak_planks: '#524232', glass: '#8db7bd', white_stained_glass: '#b5cfd4',
-  iron_block: '#afb7b7', black_concrete: '#31363a', bricks: '#886453'
-};
-function colorForBlock(name) {
-  const key = String(name).replace(/^minecraft:/, '');
-  return blockColors[key] || (key.includes('glass') ? '#9dbec7' : key.includes('wood') ? '#8a745d' : '#858983');
-}
-function makeMaterial(item, textures, cache) {
-  const key = item.kind === 'head' ? 'head:' + item.texture : 'block:' + item.block;
-  if (cache.has(key)) return cache.get(key);
-  let material;
-  if (item.kind === 'head' && textures[item.texture]) {
-    const texture = loader.load(textures[item.texture], undefined, undefined, error => console.warn('Texture failed', item.texture, error));
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.generateMipmaps = false;
-    texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
-    material = new THREE.MeshStandardMaterial({ map: texture, roughness: .88, metalness: 0, alphaTest: .14, side: THREE.FrontSide });
-  } else {
-    const name = item.block || '';
-    const isGlass = /glass/i.test(name);
-    material = new THREE.MeshStandardMaterial({ color: item.kind === 'head' ? '#bcb9a6' : colorForBlock(name), roughness: .9, metalness: 0, transparent: isGlass, opacity: isGlass ? .35 : 1, side: isGlass ? THREE.DoubleSide : THREE.FrontSide });
-  }
-  cache.set(key, material);
-  return material;
-}
-function makeText(content) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512; canvas.height = 96;
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, 512, 96);
-  ctx.font = 'bold 35px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(String(content).slice(0, 48), 256, 55);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .45), new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-  plane.rotation.x = -Math.PI / 2;
-  return plane;
-}
 function category(name) {
   if (name === 'Крыша') return 'roof';
   if (name === 'Подписи помещений') return 'labels';
   return 'visible';
-}
-function computeBounds(node) {
-  const geometry = node.kind === 'head' ? headBox : blockBox;
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  return geometry.boundingBox.clone().applyMatrix4(node.matrix);
 }
 function addScene(data) {
   if (modelRoot) {
@@ -299,7 +162,7 @@ function addScene(data) {
   modelRoot.userData.materials = [...cache.values()];
   if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-3, -1, -3), new THREE.Vector3(3, 3, 3));
   const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
-  configureLights(data,center,size);
+  $('lights').textContent=String(lighting.configure(data,center,size));
   orbit.target.set(center.x, Math.min(1.7, center.y), center.z);
   camera.position.set(center.x + Math.max(size.x, size.z) * .8, Math.max(8, size.y * 1.6), center.z + Math.max(size.x, size.z) * .8);
   orbit.update();
@@ -501,19 +364,8 @@ function animate() {
   lastTime = now;
   if (mode === 'orbit') orbit.update();
   updateWalk(dt);
-  for (const door of interactables) {
-    const angle = Number(door.info?.properties?.openAngle ?? 90);
-    const ms = Number(door.info?.properties?.durationMs ?? 550);
-    const target = door.open ? THREE.MathUtils.degToRad(Number.isFinite(angle) ? angle : 90) : 0;
-    const duration = Math.max(.15, Number.isFinite(ms) ? ms / 1000 : .55);
-    const step = dt * Math.abs(THREE.MathUtils.degToRad(Number.isFinite(angle) ? angle : 90)) / duration;
-    const delta = THREE.MathUtils.clamp(target - door.spin.rotation.y, -step, step);
-    door.spin.rotation.y += delta;
-  }
-  for(const light of testLights) {
-    const u=light.userData;
-    light.intensity=u.baseIntensity*(u.flicker? .94+.06*Math.sin(now*.043+u.phase)*Math.sin(now*.017+u.phase):1);
-  }
+  tickDoors(interactables,dt);
+  lighting.tick(now);
   renderer.render(scene, camera);
   frames++;
   if (now - fpsTime > 500) {

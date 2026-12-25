@@ -49,3 +49,6 @@ JavaScript загружается как ES modules из CDN (версия Three
 
 ## v0.1.8
 Карта по умолчанию: `levels/Severnaya-12-v23-interactive.bdengine`. Автоматическая загрузка при открытии сайта, ручной импорт сохранён. Публикация main/root без пользовательских Actions. Браузерная проверка ожидается.
+
+## Runtime modules (0.2.0)
+`src/bde/` — decoding, scene extraction, geometry, materials. `src/core/spatial-grid.js` — spatial index. `src/systems/lighting.js` — lighting lifecycle and settings; `doors.js` — door animation tick. `main.js` — application orchestration, scene assembly, input and UI (next extraction targets).
