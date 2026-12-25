@@ -292,12 +292,15 @@ function floorAt(x,z) {
   return Number.isFinite(y) ? y : null;
 }
 function spawnPlayer(center) {
+  resetMotion();
   player.set(center.x, standingHeight, center.z);
   for (let radius = 0; radius <= 5; radius += .25) {
     for (let a = 0; a < 16; a++) {
       const x = center.x + radius * Math.cos(a * Math.PI / 8), z = center.z + radius * Math.sin(a * Math.PI / 8);
       const floor = floorAt(x,z);
-      if (!blocked(x, z) && (!floorBoxes.length || floor !== null)) { player.set(x, standingHeight + (floor ?? 0), z); return; }
+      if (floorBoxes.length && floor === null) continue;
+      player.y=standingHeight+(floor??0);
+      if (!blocked(x,z)) { player.set(x,player.y,z); return; }
     }
   }
 }
@@ -374,7 +377,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => held.delete(e.code));
 window.addEventListener('blur', () => held.clear());
-document.addEventListener('pointerlockchange', () => held.clear());
+document.addEventListener('pointerlockchange', () => { held.clear(); resetMotion(); });
 document.addEventListener('pointerlockerror', () => toast('Не удалось захватить мышь'));
 document.addEventListener('visibilitychange', () => { held.clear(); lastTime=performance.now(); });
 renderer.domElement.addEventListener('click', () => {
@@ -391,32 +394,43 @@ document.addEventListener('mousemove', e => {
 ['dragenter', 'dragover'].forEach(event => viewport.addEventListener(event, e => { e.preventDefault(); viewport.classList.add('dragging'); }));
 ['dragleave', 'drop'].forEach(event => viewport.addEventListener(event, e => { e.preventDefault(); viewport.classList.remove('dragging'); }));
 viewport.addEventListener('drop', e => load(e.dataTransfer?.files?.[0]));
-let walkSpeed = 0, bobPhase = 0, bobOffset = 0;
+const walkVelocity = new THREE.Vector2();
+let bobPhase = 0, bobOffset = 0;
+function resetMotion() { walkVelocity.set(0,0); bobOffset=0; }
 function updateWalk(dt) {
-  if (mode !== 'walk' || document.pointerLockElement !== renderer.domElement) { walkSpeed=0; bobOffset=0; return; }
+  if (mode !== 'walk' || document.pointerLockElement !== renderer.domElement) { resetMotion(); return; }
   const beforeX=player.x, beforeZ=player.z;
   const side = +(held.has('KeyD') || held.has('ArrowRight')) - +(held.has('KeyA') || held.has('ArrowLeft'));
   const forward = +(held.has('KeyW') || held.has('ArrowUp')) - +(held.has('KeyS') || held.has('ArrowDown'));
   const len = Math.hypot(side, forward);
-  const targetSpeed = len ? (held.has('ShiftLeft') || held.has('ShiftRight') ? 5.2 : 2.7) : 0;
-  walkSpeed = THREE.MathUtils.damp(walkSpeed,targetSpeed,14,dt);
-  if (len) {
-    const speed = walkSpeed;
-    const dx = (Math.cos(yaw) * side - Math.sin(yaw) * forward) / len * speed * dt;
-    const dz = (-Math.sin(yaw) * side - Math.cos(yaw) * forward) / len * speed * dt;
-    const steps = Math.max(1, Math.ceil(Math.hypot(dx,dz)/.06));
-    for(let i=0;i<steps;i++) {
-      if ((!floorBoxes.length || floorAt(player.x + dx/steps, player.z) !== null || !$('collisionsToggle').checked) && !blocked(player.x + dx/steps, player.z)) player.x += dx/steps;
-      if ((!floorBoxes.length || floorAt(player.x, player.z + dz/steps) !== null || !$('collisionsToggle').checked) && !blocked(player.x, player.z + dz/steps)) player.z += dz/steps;
-    }
-    const floor = floorAt(player.x,player.z);
-    if (floor !== null) player.y = floor + standingHeight;
+  const speed = held.has('ShiftLeft') || held.has('ShiftRight') ? 5.2 : 2.7;
+  const tx = len ? (Math.cos(yaw)*side-Math.sin(yaw)*forward)/len*speed : 0;
+  const tz = len ? (-Math.sin(yaw)*side-Math.cos(yaw)*forward)/len*speed : 0;
+  walkVelocity.x=THREE.MathUtils.damp(walkVelocity.x,tx,len?16:22,dt);
+  walkVelocity.y=THREE.MathUtils.damp(walkVelocity.y,tz,len?16:22,dt);
+  if (!len && walkVelocity.lengthSq()<.0001) walkVelocity.set(0,0);
+  const dx=walkVelocity.x*dt,dz=walkVelocity.y*dt;
+  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.04));
+  const collision=$('collisionsToggle').checked;
+  function canMove(x,z) {
+    if (!collision) return true;
+    const floor=floorAt(x,z);
+    if(floorBoxes.length && (floor===null || floor-player.y+standingHeight>.18)) return false;
+    return !blocked(x,z);
   }
-  const distance = Math.hypot(player.x-beforeX,player.z-beforeZ);
-  bobPhase += distance * 9;
-  bobOffset = THREE.MathUtils.damp(bobOffset,distance > .0001 ? Math.sin(bobPhase)*.025 : 0,14,dt);
+  for(let i=0;i<steps;i++) {
+    if(canMove(player.x+dx/steps,player.z)) player.x+=dx/steps;
+    else walkVelocity.x=0;
+    if(canMove(player.x,player.z+dz/steps)) player.z+=dz/steps;
+    else walkVelocity.y=0;
+  }
+  const floor=floorAt(player.x,player.z);
+  if(floor!==null) player.y=THREE.MathUtils.damp(player.y,floor+standingHeight,20,dt);
+  const distance=Math.hypot(player.x-beforeX,player.z-beforeZ);
+  bobPhase=(bobPhase+distance*9)%(Math.PI*2);
+  bobOffset=THREE.MathUtils.damp(bobOffset,distance>.0001?Math.sin(bobPhase)*.025:0,14,dt);
   camera.position.copy(player);
-  camera.position.y += bobOffset;
+  camera.position.y+=bobOffset;
 }
 function animate() {
   requestAnimationFrame(animate);
