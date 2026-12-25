@@ -41,3 +41,6 @@ Three.js 0.171 через CDN, без сборки. src/importer.js читает
 
 ## v0.2.0
 Первый этап рефакторинга: декодер, импорт, геометрия, материалы, пространственный индекс, освещение и обновление дверей выделены в модули. Старый src/importer.js удален. main пока содержит сборку сцены, UI и управление игроком. Нативные анимации еще не реализованы. Браузерная проверка ожидается.
+
+## v0.2.1
+Scene builder and disposal, physics spatial queries, player movement and UI status extracted. Scene is constructed before previous scene is disposed. main still owns input, camera modes, spawning and interaction. Physics remains approximate AABB with legacy layer names. No browser tests yet.

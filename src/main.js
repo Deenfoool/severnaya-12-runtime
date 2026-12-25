@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { decodeFile } from './bde/decoder.js';
 import { extractScene } from './bde/importer.js';
-import { headBox, blockBox, computeBounds } from './bde/geometry.js';
-import { makeMaterial, makeText } from './bde/materials.js';
-import { indexBox, nearby } from './core/spatial-grid.js';
+import {buildScene,disposeScene} from './core/scene-builder.js';
+import {createPhysics} from './systems/physics.js';
+import {createMovement} from './player/movement.js';
+import {toast,setStatus,setLoading} from './ui/status.js';
 import { createLighting } from './systems/lighting.js';
 import { tickDoors } from './systems/doors.js';
 
@@ -35,32 +36,18 @@ const ground = new THREE.GridHelper(120, 120, '#395765', '#263e49');
 ground.position.y = -.51;
 scene.add(ground);
 
-let modelRoot = null, bounds = new THREE.Box3(), model = null, objectCount = 0;
-let roofParts = [], labelParts = [], colliders = [], interactables = [];
+let modelRoot = null, bounds = new THREE.Box3(), model = null;
+let roofParts = [], labelParts = [], interactables = [];
 let mode = 'orbit', yaw = 0, pitch = 0, lastTime = performance.now(), fpsTime = performance.now(), frames = 0;
 const held = new Set();
 let loading = false;
-let floorBoxes = [];
-const wallGrid = new Map(), floorGrid = new Map();
+const physics=createPhysics();
+const floorAt=physics.floorAt;
+const blocked=(x,z)=>physics.blocked(x,z,player.y,standingHeight,$('collisionsToggle').checked);
 const standingHeight = 1.65;
 const player = new THREE.Vector3(5, standingHeight, 5);
-let toastTimeout = 0;
-
-function toast(message) {
-  const box = $('toast');
-  box.textContent = message;
-  box.classList.add('visible');
-  clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => box.classList.remove('visible'), 3500);
-}
-function setStatus(message, ready = false) {
-  $('status').textContent = message;
-  $('statusDot').classList.toggle('ready', ready);
-}
-function setLoading(value, message = '') {
-  $('loading').hidden = !value;
-  if (message) $('loadingDetail').textContent = message;
-}
+const movement=createMovement({player,camera,held,physics,standingHeight});
+const resetMotion=movement.resetMotion;
 function resize() {
   const width = Math.max(1, viewport.clientWidth), height = Math.max(1, viewport.clientHeight);
   camera.aspect = width / height;
@@ -70,97 +57,13 @@ function resize() {
 new ResizeObserver(resize).observe(viewport);
 resize();
 
-function category(name) {
-  if (name === 'Крыша') return 'roof';
-  if (name === 'Подписи помещений') return 'labels';
-  return 'visible';
-}
 function addScene(data) {
-  if (modelRoot) {
-    scene.remove(modelRoot);
-    modelRoot.traverse(obj => {
-      if (obj.isMesh || obj.isInstancedMesh) {
-        if (obj.isInstancedMesh) obj.dispose();
-        if (obj.geometry !== blockBox && obj.geometry !== headBox) {
-          obj.geometry?.dispose(); obj.material?.map?.dispose(); obj.material?.dispose();
-        }
-      }
-    });
-    modelRoot.userData.materials?.forEach(mat => { mat.map?.dispose(); mat.dispose(); });
-  }
-  model = data;
-  modelRoot = new THREE.Group();
+  const built=buildScene(data,{roofVisible:$('roofToggle').checked,labelsVisible:$('labelsToggle').checked});
+  disposeScene(modelRoot);
+  model=data;
+  ({modelRoot,bounds,roofParts,labelParts,interactables}=built);
   scene.add(modelRoot);
-  roofParts = []; labelParts = []; colliders = []; interactables = []; floorBoxes = [];
-  wallGrid.clear(); floorGrid.clear();
-  objectCount = data.nodes.length;
-  const cache = new Map(), batches = new Map(), leafGroups = new Map();
-  bounds.makeEmpty();
-  for (const node of data.nodes) {
-    if (node.kind === 'text') {
-      const label = makeText(node.name);
-      label.position.setFromMatrixPosition(node.matrix);
-      label.visible = $('labelsToggle').checked;
-      modelRoot.add(label);
-      labelParts.push(label);
-      continue;
-    }
-    const box = computeBounds(node);
-    if (box.isEmpty() || !Number.isFinite(box.min.x)) continue;
-    bounds.union(box);
-    // Static wall segment AABBs are deliberately an approximation, not final physics.
-    if (/фундамент|полы|пол помещения/i.test(node.layer) && box.max.y < 1) floorBoxes.push(box);
-    if (!node.leaf && /стены|двери|окна/i.test(node.layer) && box.max.y > .15 && box.min.y < 2.4) colliders.push(box);
-    const mat = makeMaterial(node, data.textures, cache);
-    const geo = node.kind === 'head' ? headBox : blockBox;
-    if (node.leaf && node.leaf.doorId) {
-      const key = node.leaf.doorId;
-      if (!leafGroups.has(key)) {
-        const pivot = new THREE.Group(), spin = new THREE.Group();
-        const pos = new THREE.Vector3(), rot = new THREE.Quaternion(), scale = new THREE.Vector3();
-        node.leaf.matrix.decompose(pos, rot, scale);
-        pivot.position.copy(pos);
-        pivot.quaternion.copy(rot);
-        pivot.scale.copy(scale);
-        pivot.add(spin);
-        modelRoot.add(pivot);
-        const info = data.doors.find(door => door.id === key);
-        leafGroups.set(key, { pivot, spin, matrix: node.leaf.matrix, open: false, progress: 0, info });
-      }
-      const door = leafGroups.get(key);
-      const local = door.matrix.clone().invert().multiply(node.matrix);
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.matrixAutoUpdate = false;
-      mesh.matrix.copy(local);
-      mesh.castShadow=!mat.transparent;
-      mesh.receiveShadow=true;
-      door.spin.add(mesh);
-      continue;
-    }
-    const key = [node.layer, node.kind, node.kind === 'head' ? node.texture : node.block].join('|');
-    if (!batches.has(key)) batches.set(key, { nodes: [], geometry: geo, material: mat, layer: node.layer });
-    batches.get(key).nodes.push(node);
-  }
-  for (const batch of batches.values()) {
-    const instanced = new THREE.InstancedMesh(batch.geometry, batch.material, batch.nodes.length);
-    instanced.castShadow=!batch.material.transparent;
-    instanced.receiveShadow=true;
-    instanced.frustumCulled = true;
-    instanced.name = batch.layer;
-    batch.nodes.forEach((node, i) => instanced.setMatrixAt(i, node.matrix));
-    instanced.instanceMatrix.needsUpdate = true;
-    instanced.computeBoundingSphere();
-    instanced.visible = category(batch.layer) === 'roof' ? $('roofToggle').checked : true;
-    if (category(batch.layer) === 'roof') roofParts.push(instanced);
-    modelRoot.add(instanced);
-  }
-  for (const b of colliders) indexBox(wallGrid,b);
-  for (const b of floorBoxes) indexBox(floorGrid,b);
-  for (const door of leafGroups.values()) {
-    interactables.push(door);
-  }
-  modelRoot.userData.materials = [...cache.values()];
-  if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-3, -1, -3), new THREE.Vector3(3, 3, 3));
+  physics.setLevel(built);
   const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
   $('lights').textContent=String(lighting.configure(data,center,size));
   orbit.target.set(center.x, Math.min(1.7, center.y), center.z);
@@ -171,14 +74,15 @@ function addScene(data) {
   $('levelName').textContent = data.name;
   $('levelSummary').textContent = data.stats.blocks + ' блоков · ' + data.stats.heads + ' текстурированных элементов';
   $('objects').textContent = data.nodes.length.toLocaleString('ru-RU');
-  $('textures').textContent = cache.size.toLocaleString('ru-RU');
-  $('doors').textContent = leafGroups.size;
+  $('textures').textContent = built.materialCount.toLocaleString('ru-RU');
+  $('doors').textContent = interactables.length;
   $('resetView').disabled = false;
   $('empty').hidden = true;
   updateLighting();
   setStatus('Сцена загружена', true);
   toast('Уровень загружен. Клавиша E открывает ближайшую дверь в режиме ходьбы.');
 }
+
 function setMode(next) {
   if(next === 'walk' && !model) { toast('Сначала загрузи уровень'); return; }
   held.clear();
@@ -209,11 +113,6 @@ function resetCamera() {
   spawnPlayer(center);
   if (mode === 'walk') { camera.position.copy(player); camera.rotation.set(pitch,yaw,0,'YXZ'); }
 }
-function floorAt(x,z) {
-  let y = -Infinity;
-  for (const b of nearby(floorGrid,x,z)) if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z) y = Math.max(y,b.max.y);
-  return Number.isFinite(y) ? y : null;
-}
 function spawnPlayer(center) {
   resetMotion();
   player.set(center.x, standingHeight, center.z);
@@ -221,28 +120,11 @@ function spawnPlayer(center) {
     for (let a = 0; a < 16; a++) {
       const x = center.x + radius * Math.cos(a * Math.PI / 8), z = center.z + radius * Math.sin(a * Math.PI / 8);
       const floor = floorAt(x,z);
-      if (floorBoxes.length && floor === null) continue;
+      if (physics.hasFloor() && floor === null) continue;
       player.y=standingHeight+(floor??0);
       if (!blocked(x,z)) { player.set(x,player.y,z); return; }
     }
   }
-}
-function blocked(x, z) {
-  if (!$('collisionsToggle').checked) return false;
-  const r = .22;
-  for (const b of nearby(wallGrid,x,z,r)) {
-    if (b.max.y < player.y - standingHeight + .15 || b.min.y > player.y + .15) continue;
-    if (x + r > b.min.x && x - r < b.max.x && z + r > b.min.z && z - r < b.max.z) return true;
-  }
-  for (const door of interactables) {
-    door.pivot.updateWorldMatrix(true,true);
-    for (const mesh of door.spin.children) {
-      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-      const b = mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
-      if (b.max.y > player.y-standingHeight+.15 && b.min.y < player.y+.15 && x+r>b.min.x && x-r<b.max.x && z+r>b.min.z && z-r<b.max.z) return true;
-    }
-  }
-  return false;
 }
 function interact() {
   if (mode !== 'walk' || !model || document.pointerLockElement !== renderer.domElement) return;
@@ -320,50 +202,12 @@ document.addEventListener('mousemove', e => {
 ['dragenter', 'dragover'].forEach(event => viewport.addEventListener(event, e => { e.preventDefault(); viewport.classList.add('dragging'); }));
 ['dragleave', 'drop'].forEach(event => viewport.addEventListener(event, e => { e.preventDefault(); viewport.classList.remove('dragging'); }));
 viewport.addEventListener('drop', e => load(e.dataTransfer?.files?.[0]));
-const walkVelocity = new THREE.Vector2();
-let bobPhase = 0, bobOffset = 0;
-function resetMotion() { walkVelocity.set(0,0); bobOffset=0; }
-function updateWalk(dt) {
-  if (mode !== 'walk' || document.pointerLockElement !== renderer.domElement) { resetMotion(); return; }
-  const beforeX=player.x, beforeZ=player.z;
-  const side = +(held.has('KeyD') || held.has('ArrowRight')) - +(held.has('KeyA') || held.has('ArrowLeft'));
-  const forward = +(held.has('KeyW') || held.has('ArrowUp')) - +(held.has('KeyS') || held.has('ArrowDown'));
-  const len = Math.hypot(side, forward);
-  const speed = held.has('ShiftLeft') || held.has('ShiftRight') ? 5.2 : 2.7;
-  const tx = len ? (Math.cos(yaw)*side-Math.sin(yaw)*forward)/len*speed : 0;
-  const tz = len ? (-Math.sin(yaw)*side-Math.cos(yaw)*forward)/len*speed : 0;
-  walkVelocity.x=THREE.MathUtils.damp(walkVelocity.x,tx,len?16:22,dt);
-  walkVelocity.y=THREE.MathUtils.damp(walkVelocity.y,tz,len?16:22,dt);
-  if (!len && walkVelocity.lengthSq()<.0001) walkVelocity.set(0,0);
-  const dx=walkVelocity.x*dt,dz=walkVelocity.y*dt;
-  const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.04));
-  const collision=$('collisionsToggle').checked;
-  function canMove(x,z) {
-    if (!collision) return true;
-    const floor=floorAt(x,z);
-    if(floorBoxes.length && (floor===null || floor-player.y+standingHeight>.18)) return false;
-    return !blocked(x,z);
-  }
-  for(let i=0;i<steps;i++) {
-    if(canMove(player.x+dx/steps,player.z)) player.x+=dx/steps;
-    else walkVelocity.x=0;
-    if(canMove(player.x,player.z+dz/steps)) player.z+=dz/steps;
-    else walkVelocity.y=0;
-  }
-  const floor=floorAt(player.x,player.z);
-  if(floor!==null) player.y=THREE.MathUtils.damp(player.y,floor+standingHeight,20,dt);
-  const distance=Math.hypot(player.x-beforeX,player.z-beforeZ);
-  bobPhase=(bobPhase+distance*9)%(Math.PI*2);
-  bobOffset=THREE.MathUtils.damp(bobOffset,distance>.0001?Math.sin(bobPhase)*.025:0,14,dt);
-  camera.position.copy(player);
-  camera.position.y+=bobOffset;
-}
 function animate() {
   requestAnimationFrame(animate);
   const now = performance.now(), dt = Math.min((now - lastTime) / 1000, .05);
   lastTime = now;
   if (mode === 'orbit') orbit.update();
-  updateWalk(dt);
+  movement.updateWalk(dt,{active:mode==='walk' && document.pointerLockElement===renderer.domElement,yaw,collision:$('collisionsToggle').checked});
   tickDoors(interactables,dt);
   lighting.tick(now);
   renderer.render(scene, camera);

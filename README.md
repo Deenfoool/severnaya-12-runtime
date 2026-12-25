@@ -52,3 +52,6 @@ JavaScript загружается как ES modules из CDN (версия Three
 
 ## Runtime modules (0.2.0)
 `src/bde/` — decoding, scene extraction, geometry, materials. `src/core/spatial-grid.js` — spatial index. `src/systems/lighting.js` — lighting lifecycle and settings; `doors.js` — door animation tick. `main.js` — application orchestration, scene assembly, input and UI (next extraction targets).
+
+### 0.2.1
+`core/scene-builder.js` constructs/disposes scene resources; `systems/physics.js` owns collision indices; `player/movement.js` owns velocity and head bob; `ui/status.js` owns status/toasts/loading. Main coordinates these modules.
