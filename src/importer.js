@@ -14,7 +14,20 @@ export async function decodeFile(file) {
   if (bytes[0] === 31 && bytes[1] === 139) {
     if (!('DecompressionStream' in window)) throw new Error('Браузер не поддерживает распаковку gzip.');
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-    raw = new Uint8Array(await new Response(stream).arrayBuffer());
+    const reader = stream.getReader(), chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const {done,value} = await reader.read();
+        if(done) break;
+        total += value.byteLength;
+        if(total > 160*1024*1024) { await reader.cancel(); throw new Error('Распакованная сцена больше 160 МБ.'); }
+        chunks.push(value);
+      }
+    } finally { reader.releaseLock(); }
+    raw = new Uint8Array(total);
+    let offset=0;
+    for(const chunk of chunks) { raw.set(chunk,offset); offset+=chunk.byteLength; }
   }
   let json;
   const magic = decoder.decode(raw.subarray(0, 4));
@@ -48,7 +61,9 @@ export function extractScene(root) {
     if (Array.isArray(p)) return Object.fromEntries(p.filter(x => x && (x.key || x.name)).map(x => [x.key || x.name, x.value]));
     return p && typeof p === 'object' ? p : {};
   }
-  function walk(node, parent, layer, door, leaf) {
+  function walk(node, parent, layer, door, leaf, depth=0) {
+    if (!node || typeof node !== 'object') return;
+    if (depth > 256) throw new Error('Слишком глубокая иерархия сцены.');
     if (++visited > maxNodes) throw new Error('Превышено ограничение в 100 000 объектов.');
     const matrix = parent.clone().multiply(readMatrix(node.transforms ?? node.defaultTransform));
     if (node.isCollection) {
@@ -57,7 +72,7 @@ export function extractScene(root) {
       const currentDoor = props.type === 'door' ? String(props.id || node.uuid || node.name) : door;
       if (props.type === 'door') doors.set(currentDoor, { id: currentDoor, name: node.name, properties: props });
       const currentLeaf = props.part === 'leaf' ? { doorId: currentDoor, matrix: matrix.clone() } : leaf;
-      for (const child of node.children || []) walk(child, matrix, currentLayer, currentDoor, currentLeaf);
+      for (const child of Array.isArray(node.children) ? node.children : []) walk(child, matrix, currentLayer, currentDoor, currentLeaf, depth+1);
       return;
     }
     if (node.isMarker) {
@@ -80,7 +95,7 @@ export function extractScene(root) {
   }
   const identity = readMatrix(root.transforms ?? root.defaultTransform);
   for (const child of root.children) {
-    const layer = child.name || 'Прочее';
+    const layer = child?.name || 'Прочее';
     walk(child, identity, layer, null, null);
   }
   // Markers are sometimes nested inside collections; the scene name stays source-owned.
