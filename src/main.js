@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { decodeFile, extractScene } from './importer.js';
+import { decodeFile, extractScene } from './importer.js?v=0.1.2';
 
 const $ = id => document.getElementById(id);
 const viewport = $('viewport');
@@ -78,7 +78,7 @@ function headGeometry() {
     const [x, y] = regions[face];
     for (let i = 0; i < 4; i++) {
       const j = face * 4 + i;
-      const u = uv.getX(j), v = uv.getY(j);
+      const u = .0625 + uv.getX(j) * .875, v = .0625 + uv.getY(j) * .875;
       uv.setXY(j, (x + u * 8) / 64, (64 - y - 8 + v * 8) / 64);
     }
   }
@@ -103,7 +103,7 @@ function makeMaterial(item, textures, cache) {
   if (cache.has(key)) return cache.get(key);
   let material;
   if (item.kind === 'head' && textures[item.texture]) {
-    const texture = loader.load(textures[item.texture], undefined, undefined, () => {});
+    const texture = loader.load(textures[item.texture], undefined, undefined, error => console.warn('Texture failed', item.texture, error));
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.magFilter = THREE.NearestFilter;
     texture.minFilter = THREE.NearestFilter;
@@ -139,7 +139,6 @@ function category(name) {
   return 'visible';
 }
 function computeBounds(node) {
-  const dimension = node.kind === 'head' ? .5 : 1;
   const geometry = node.kind === 'head' ? headBox : blockBox;
   if (!geometry.boundingBox) geometry.computeBoundingBox();
   return geometry.boundingBox.clone().applyMatrix4(node.matrix);
@@ -295,6 +294,7 @@ function blocked(x, z) {
   for (const door of interactables) {
     door.pivot.updateWorldMatrix(true,true);
     for (const mesh of door.spin.children) {
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
       const b = mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
       if (b.max.y > player.y-standingHeight+.15 && b.min.y < player.y+.15 && x+r>b.min.x && x-r<b.max.x && z+r>b.min.z && z-r<b.max.z) return true;
     }
@@ -374,8 +374,8 @@ function updateWalk(dt) {
     const dz = (-Math.sin(yaw) * side - Math.cos(yaw) * forward) / len * speed * dt;
     const steps = Math.max(1, Math.ceil(Math.hypot(dx,dz)/.06));
     for(let i=0;i<steps;i++) {
-      if (!blocked(player.x + dx/steps, player.z)) player.x += dx/steps;
-      if (!blocked(player.x, player.z + dz/steps)) player.z += dz/steps;
+      if ((!floorBoxes.length || floorAt(player.x + dx/steps, player.z) !== null || !$('collisionsToggle').checked) && !blocked(player.x + dx/steps, player.z)) player.x += dx/steps;
+      if ((!floorBoxes.length || floorAt(player.x, player.z + dz/steps) !== null || !$('collisionsToggle').checked) && !blocked(player.x, player.z + dz/steps)) player.z += dz/steps;
     }
     const floor = floorAt(player.x,player.z);
     if (floor !== null) player.y = floor + standingHeight;
