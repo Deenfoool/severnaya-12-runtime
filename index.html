@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101923">
+  <title>Северная-12 | Web Runtime</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+    {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/"}}
+  </script>
+</head>
+<body>
+  <div id="viewport" tabindex="0" aria-label="3D просмотрщик станции">
+    <div id="empty">
+      <div class="sigil">С12</div>
+      <span class="eyebrow">ПОЛЯРНАЯ СТАНЦИЯ · 1996</span>
+      <h1>СЕВЕРНАЯ<span>—12</span></h1>
+      <p>Браузерный полигон для файлов BDEngine.<br>Геометрия, освещение, камера и интерактивные объекты.</p>
+      <button id="heroOpen" class="primary">Открыть файл .bdengine</button>
+      <span class="muted">Или перетащи файл сюда. Он обрабатывается локально.</span>
+    </div>
+    <div id="crosshair" hidden>+</div>
+    <div id="hint" hidden>Нажми на сцену для захвата мыши · ESC для выхода</div>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-icon">С12</div><div><b>SEVERNAYA / 12</b><small>WEB RUNTIME <span id="version">0.1.0</span></small></div></div>
+    <div class="section"><span class="eyebrow">УРОВЕНЬ</span><strong id="levelName">Нет загруженной карты</strong><small id="levelSummary">Загрузи V23 или любую совместимую сцену BDEngine</small></div>
+    <div class="section">
+      <button id="openFile" class="primary full">Загрузить .bdengine</button>
+      <input id="fileInput" type="file" accept=".bdengine,.json" hidden>
+      <button id="resetView" class="secondary full" disabled>Сбросить камеру</button>
+    </div>
+    <div class="section">
+      <span class="eyebrow">КАМЕРА</span>
+      <div class="switches"><button id="orbitMode" class="selected">Осмотр</button><button id="walkMode">От первого лица</button></div>
+      <small id="modeHelp">ЛКМ вращение · ПКМ перемещение · колесо масштаб</small>
+    </div>
+    <div class="section"><span class="eyebrow">СЛОИ</span>
+      <label class="toggle"><input id="roofToggle" type="checkbox"> Крыша <small>скрыта по умолчанию</small></label>
+      <label class="toggle"><input id="labelsToggle" type="checkbox"> Подписи помещений</label>
+      <label class="toggle"><input id="lightToggle" type="checkbox" checked> Тестовое освещение</label>
+      <label class="toggle"><input id="collisionsToggle" type="checkbox" checked> Коллизии игрока</label>
+    </div>
+    <div class="section"><span class="eyebrow">ДАННЫЕ СЦЕНЫ</span>
+      <div class="metric"><span>Объекты</span><b id="objects">0</b></div>
+      <div class="metric"><span>Текстуры</span><b id="textures">0</b></div>
+      <div class="metric"><span>Двери</span><b id="doors">0</b></div>
+      <div class="metric"><span>FPS</span><b id="fps">—</b></div>
+      <div class="metric"><span>Вызовы рендера</span><b id="drawcalls">—</b></div>
+    </div>
+    <div class="sidebar-bottom"><span id="statusDot"></span><span id="status">Ожидание файла</span><a href="https://github.com/Deenfoool/severnaya-12-runtime" target="_blank" rel="noopener noreferrer">GITHUB ↗</a></div>
+  </aside>
+  <div id="loading" hidden><div class="loader"></div><strong>Обработка сцены...</strong><span id="loadingDetail">Декодирование данных BDEngine</span></div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
