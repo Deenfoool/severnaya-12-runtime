@@ -26,25 +26,54 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight('#e4e6d7', 2.6);
 sun.position.set(-25, 45, 20);
 scene.add(sun);
-const testLights = [
-  new THREE.PointLight('#ffd29c', 34, 16, 2),
-  new THREE.PointLight('#9cd5ee', 27, 14, 2)
-];
-testLights.forEach(light => {
-  light.castShadow=true;
-  light.shadow.mapSize.set(512,512);
-  light.shadow.camera.near=.08;
-  light.shadow.camera.far=light.distance;
-  light.shadow.bias=-.00015;
-  light.shadow.normalBias=.015;
-  scene.add(light);
-});
+const testLights = [];
+function configureLights(data,center,size) {
+  for(const light of testLights) {
+    scene.remove(light);
+    light.shadow.dispose();
+    light.dispose();
+    if(light.isSpotLight) scene.remove(light.target);
+  }
+  testLights.length=0;
+  const number=(v,fallback,min,max)=>{
+    const n=Number(v);
+    return v==null||v===''||!Number.isFinite(n)?fallback:THREE.MathUtils.clamp(n,min,max);
+  };
+  const markers=data.markers.filter(m=>['point','spot','light'].includes(String(m.properties.type).toLowerCase()));
+  const specs=markers.length?markers.slice(0,16):[
+    {position:new THREE.Vector3(center.x-size.x*.22,2.3,center.z),properties:{color:'#ffd29c',brightness:34,distance:16}},
+    {position:new THREE.Vector3(center.x+size.x*.2,2.3,center.z),properties:{color:'#9cd5ee',brightness:27,distance:14}}
+  ];
+  for(const m of specs) {
+    const p=m.properties;
+    const color=new THREE.Color('#fff0d5');
+    if(typeof p.color==='string' && /^#[0-9a-f]{6}$/i.test(p.color)) color.set(p.color);
+    const intensity=number(p.brightness,20,0,500);
+    const distance=number(p.distance,8,.2,40);
+    const spot=String(p.type).toLowerCase()==='spot';
+    const light=spot?new THREE.SpotLight(color,intensity,distance,THREE.MathUtils.degToRad(number(p.angle,90,2,170)/2),.25,2):new THREE.PointLight(color,intensity,distance,2);
+    light.position.copy(m.position);
+    if(spot) {
+      light.target.position.copy(m.position).add(new THREE.Vector3(number(p.dirX,0,-1,1),number(p.dirY,-1,-1,1),number(p.dirZ,0,-1,1)));
+      scene.add(light.target);
+    }
+    light.userData={baseIntensity:intensity,group:String(p.group||'main'),flicker:p.flicker===true||p.flicker==='true',phase:testLights.length*2.37};
+    light.shadow.mapSize.set(512,512);
+    light.shadow.camera.near=.08;
+    light.shadow.camera.far=distance;
+    light.shadow.bias=-.00015;
+    light.shadow.normalBias=.015;
+    scene.add(light);
+    testLights.push(light);
+  }
+  $('lights').textContent=String(testLights.length);
+}
 function updateLighting() {
   const quality=$('shadowQuality').value;
   renderer.shadowMap.enabled=quality!=='off';
-  for(const light of testLights) {
-    light.visible=$('lightToggle').checked;
-    light.castShadow=quality!=='off';
+  for(const [i,light] of testLights.entries()) {
+    light.visible=$('lightToggle').checked && ($('powerToggle').checked || light.userData.group==='emergency');
+    light.castShadow=quality!=='off' && i<4;
     const size=quality==='high'?1024:512;
     if(light.shadow.mapSize.x!==size) {
       light.shadow.map?.dispose(); light.shadow.map=null;
@@ -270,8 +299,7 @@ function addScene(data) {
   modelRoot.userData.materials = [...cache.values()];
   if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-3, -1, -3), new THREE.Vector3(3, 3, 3));
   const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
-  testLights[0].position.set(center.x - size.x * .22, 2.3, center.z);
-  testLights[1].position.set(center.x + size.x * .2, 2.3, center.z);
+  configureLights(data,center,size);
   orbit.target.set(center.x, Math.min(1.7, center.y), center.z);
   camera.position.set(center.x + Math.max(size.x, size.z) * .8, Math.max(8, size.y * 1.6), center.z + Math.max(size.x, size.z) * .8);
   orbit.update();
@@ -403,6 +431,7 @@ $('labelsToggle').onchange = e => labelParts.forEach(obj => obj.visible = e.targ
 $('lightToggle').onchange = updateLighting;
 $('shadowQuality').onchange = updateLighting;
 $('interiorLight').onchange = updateLighting;
+$('powerToggle').onchange = updateLighting;
 window.addEventListener('keydown', e => {
   if (mode !== 'walk' || document.pointerLockElement !== renderer.domElement) return;
   if (/^(Key[WASDE]|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)) e.preventDefault();
@@ -480,6 +509,10 @@ function animate() {
     const step = dt * Math.abs(THREE.MathUtils.degToRad(Number.isFinite(angle) ? angle : 90)) / duration;
     const delta = THREE.MathUtils.clamp(target - door.spin.rotation.y, -step, step);
     door.spin.rotation.y += delta;
+  }
+  for(const light of testLights) {
+    const u=light.userData;
+    light.intensity=u.baseIntensity*(u.flicker? .94+.06*Math.sin(now*.043+u.phase)*Math.sin(now*.017+u.phase):1);
   }
   renderer.render(scene, camera);
   frames++;
