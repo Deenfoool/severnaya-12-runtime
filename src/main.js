@@ -7,7 +7,8 @@ const viewport = $('viewport');
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.shadowMap.enabled = false; // Large imported scenes must remain usable on weaker GPUs.
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 viewport.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -29,7 +30,33 @@ const testLights = [
   new THREE.PointLight('#ffd29c', 34, 16, 2),
   new THREE.PointLight('#9cd5ee', 27, 14, 2)
 ];
-testLights.forEach(light => scene.add(light));
+testLights.forEach(light => {
+  light.castShadow=true;
+  light.shadow.mapSize.set(512,512);
+  light.shadow.camera.near=.08;
+  light.shadow.camera.far=light.distance;
+  light.shadow.bias=-.00015;
+  light.shadow.normalBias=.015;
+  scene.add(light);
+});
+function updateLighting() {
+  const quality=$('shadowQuality').value;
+  renderer.shadowMap.enabled=quality!=='off';
+  for(const light of testLights) {
+    light.visible=$('lightToggle').checked;
+    light.castShadow=quality!=='off';
+    const size=quality==='high'?1024:512;
+    if(light.shadow.mapSize.x!==size) {
+      light.shadow.map?.dispose(); light.shadow.map=null;
+      light.shadow.mapSize.set(size,size);
+    }
+    light.shadow.needsUpdate=true;
+  }
+  const interior=$('interiorLight').checked;
+  hemi.intensity=interior?.22:2;
+  sun.intensity=interior?0:2.6;
+  modelRoot?.traverse(o=>{if(o.isMesh) o.material.needsUpdate=true;});
+}
 const ground = new THREE.GridHelper(120, 120, '#395765', '#263e49');
 ground.position.y = -.51;
 scene.add(ground);
@@ -213,6 +240,8 @@ function addScene(data) {
       const mesh = new THREE.Mesh(geo, mat);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(local);
+      mesh.castShadow=!mat.transparent;
+      mesh.receiveShadow=true;
       door.spin.add(mesh);
       continue;
     }
@@ -222,6 +251,8 @@ function addScene(data) {
   }
   for (const batch of batches.values()) {
     const instanced = new THREE.InstancedMesh(batch.geometry, batch.material, batch.nodes.length);
+    instanced.castShadow=!batch.material.transparent;
+    instanced.receiveShadow=true;
     instanced.frustumCulled = true;
     instanced.name = batch.layer;
     batch.nodes.forEach((node, i) => instanced.setMatrixAt(i, node.matrix));
@@ -253,6 +284,7 @@ function addScene(data) {
   $('doors').textContent = leafGroups.size;
   $('resetView').disabled = false;
   $('empty').hidden = true;
+  updateLighting();
   setStatus('Сцена загружена', true);
   toast('Уровень загружен. Клавиша E открывает ближайшую дверь в режиме ходьбы.');
 }
@@ -368,7 +400,9 @@ $('orbitMode').onclick = () => setMode('orbit');
 $('walkMode').onclick = () => setMode('walk');
 $('roofToggle').onchange = e => roofParts.forEach(obj => obj.visible = e.target.checked);
 $('labelsToggle').onchange = e => labelParts.forEach(obj => obj.visible = e.target.checked);
-$('lightToggle').onchange = e => testLights.forEach(obj => obj.visible = e.target.checked);
+$('lightToggle').onchange = updateLighting;
+$('shadowQuality').onchange = updateLighting;
+$('interiorLight').onchange = updateLighting;
 window.addEventListener('keydown', e => {
   if (mode !== 'walk' || document.pointerLockElement !== renderer.domElement) return;
   if (/^(Key[WASDE]|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)) e.preventDefault();
