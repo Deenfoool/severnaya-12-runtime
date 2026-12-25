@@ -1,0 +1,360 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { decodeFile, extractScene } from './importer.js';
+
+const $ = id => document.getElementById(id);
+const viewport = $('viewport');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = false; // Large imported scenes must remain usable on weaker GPUs.
+viewport.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#172630');
+scene.fog = new THREE.Fog('#172630', 45, 130);
+const camera = new THREE.PerspectiveCamera(69, 1, 0.035, 500);
+camera.position.set(13, 16, 23);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+orbit.dampingFactor = .08;
+orbit.target.set(5, 0, 5);
+orbit.maxDistance = 150;
+const hemi = new THREE.HemisphereLight('#cfebf3', '#65594e', 2.0);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight('#e4e6d7', 2.6);
+sun.position.set(-25, 45, 20);
+scene.add(sun);
+const testLights = [
+  new THREE.PointLight('#ffd29c', 34, 16, 2),
+  new THREE.PointLight('#9cd5ee', 27, 14, 2)
+];
+testLights.forEach(light => scene.add(light));
+const ground = new THREE.GridHelper(120, 120, '#395765', '#263e49');
+ground.position.y = -.51;
+scene.add(ground);
+
+let modelRoot = null, bounds = new THREE.Box3(), model = null, objectCount = 0;
+let roofParts = [], labelParts = [], colliders = [], interactables = [];
+let mode = 'orbit', yaw = 0, pitch = 0, lastTime = performance.now(), fpsTime = performance.now(), frames = 0;
+const held = new Set();
+const clock = new THREE.Clock();
+const standingHeight = 1.65;
+const player = new THREE.Vector3(5, standingHeight, 5);
+let toastTimeout = 0;
+
+function toast(message) {
+  const box = $('toast');
+  box.textContent = message;
+  box.classList.add('visible');
+  clearTimeout(toastTimeout);
+  toastTimeout = setTimeout(() => box.classList.remove('visible'), 3500);
+}
+function setStatus(message, ready = false) {
+  $('status').textContent = message;
+  $('statusDot').classList.toggle('ready', ready);
+}
+function setLoading(value, message = '') {
+  $('loading').hidden = !value;
+  if (message) $('loadingDetail').textContent = message;
+}
+function resize() {
+  const width = Math.max(1, viewport.clientWidth), height = Math.max(1, viewport.clientHeight);
+  camera.aspect = width / height;
+  camera.updateProjectionMatrix();
+  renderer.setSize(width, height, false);
+}
+new ResizeObserver(resize).observe(viewport);
+resize();
+
+function headGeometry() {
+  const geometry = new THREE.BoxGeometry(.5, .5, .5);
+  const uv = geometry.attributes.uv;
+  // Standard Minecraft 64x64 skin: right, left, top, bottom, front, back.
+  const regions = [[0, 8], [16, 8], [8, 0], [16, 0], [8, 8], [24, 8]];
+  for (let face = 0; face < 6; face++) {
+    const [x, y] = regions[face];
+    for (let i = 0; i < 4; i++) {
+      const j = face * 4 + i;
+      const u = uv.getX(j), v = uv.getY(j);
+      uv.setXY(j, (x + u * 8) / 64, (64 - y - 8 + v * 8) / 64);
+    }
+  }
+  uv.needsUpdate = true;
+  return geometry;
+}
+const headBox = headGeometry();
+const blockBox = new THREE.BoxGeometry(1, 1, 1);
+const loader = new THREE.TextureLoader();
+const blockColors = {
+  stone: '#8b9090', gray_concrete: '#777d80', light_gray_concrete: '#a4a8a2',
+  white_concrete: '#dbdad0', oak_planks: '#957858', spruce_planks: '#62523f',
+  dark_oak_planks: '#524232', glass: '#8db7bd', white_stained_glass: '#b5cfd4',
+  iron_block: '#afb7b7', black_concrete: '#31363a', bricks: '#886453'
+};
+function colorForBlock(name) {
+  const key = String(name).replace(/^minecraft:/, '');
+  return blockColors[key] || (key.includes('glass') ? '#9dbec7' : key.includes('wood') ? '#8a745d' : '#858983');
+}
+function makeMaterial(item, textures, cache) {
+  const key = item.kind === 'head' ? 'head:' + item.texture : 'block:' + item.block;
+  if (cache.has(key)) return cache.get(key);
+  let material;
+  if (item.kind === 'head' && textures[item.texture]) {
+    const texture = loader.load(textures[item.texture], undefined, undefined, () => {});
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+    material = new THREE.MeshStandardMaterial({ map: texture, roughness: .88, metalness: 0, alphaTest: .14, side: THREE.DoubleSide });
+  } else {
+    const name = item.block || '';
+    const isGlass = /glass/i.test(name);
+    material = new THREE.MeshStandardMaterial({ color: item.kind === 'head' ? '#bcb9a6' : colorForBlock(name), roughness: .9, metalness: 0, transparent: isGlass, opacity: isGlass ? .35 : 1, side: isGlass ? THREE.DoubleSide : THREE.FrontSide });
+  }
+  cache.set(key, material);
+  return material;
+}
+function makeText(content) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 512, 96);
+  ctx.font = 'bold 35px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(String(content).slice(0, 48), 256, 55);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .45), new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  plane.rotation.x = -Math.PI / 2;
+  return plane;
+}
+function category(name) {
+  if (name === 'Крыша') return 'roof';
+  if (name === 'Подписи помещений') return 'labels';
+  return 'visible';
+}
+function computeBounds(node) {
+  const dimension = node.kind === 'head' ? .5 : 1;
+  return new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(dimension, dimension, dimension)).applyMatrix4(node.matrix);
+}
+function addScene(data) {
+  if (modelRoot) {
+    scene.remove(modelRoot);
+    modelRoot.traverse(obj => {
+      if (obj.isMesh || obj.isInstancedMesh) {
+        if (obj.geometry !== blockBox && obj.geometry !== headBox) obj.geometry?.dispose();
+      }
+    });
+    modelRoot.userData.materials?.forEach(mat => { mat.map?.dispose(); mat.dispose(); });
+  }
+  model = data;
+  modelRoot = new THREE.Group();
+  scene.add(modelRoot);
+  roofParts = []; labelParts = []; colliders = []; interactables = [];
+  objectCount = data.nodes.length;
+  const cache = new Map(), batches = new Map(), leafGroups = new Map();
+  bounds.makeEmpty();
+  for (const node of data.nodes) {
+    if (node.kind === 'text') {
+      const label = makeText(node.name);
+      label.position.setFromMatrixPosition(node.matrix);
+      label.visible = $('labelsToggle').checked;
+      modelRoot.add(label);
+      labelParts.push(label);
+      continue;
+    }
+    const box = computeBounds(node);
+    if (box.isEmpty() || !Number.isFinite(box.min.x)) continue;
+    bounds.union(box);
+    // Static wall segment AABBs are deliberately an approximation, not final physics.
+    if (node.layer === 'Стены' && box.max.y > .7 && box.min.y < 2.4) colliders.push(box);
+    const mat = makeMaterial(node, data.textures, cache);
+    const geo = node.kind === 'head' ? headBox : blockBox;
+    if (node.leaf && node.leaf.doorId) {
+      const key = node.leaf.doorId;
+      if (!leafGroups.has(key)) {
+        const pivot = new THREE.Group(), spin = new THREE.Group();
+        const pos = new THREE.Vector3(), rot = new THREE.Quaternion(), scale = new THREE.Vector3();
+        node.leaf.matrix.decompose(pos, rot, scale);
+        pivot.position.copy(pos);
+        pivot.quaternion.copy(rot);
+        pivot.scale.copy(scale);
+        pivot.add(spin);
+        modelRoot.add(pivot);
+        const info = data.doors.find(door => door.id === key);
+        leafGroups.set(key, { pivot, spin, matrix: node.leaf.matrix, open: false, progress: 0, info });
+      }
+      const door = leafGroups.get(key);
+      const local = door.matrix.clone().invert().multiply(node.matrix);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(local);
+      door.spin.add(mesh);
+      continue;
+    }
+    const key = [node.layer, node.kind, node.kind === 'head' ? node.texture : node.block].join('|');
+    if (!batches.has(key)) batches.set(key, { nodes: [], geometry: geo, material: mat, layer: node.layer });
+    batches.get(key).nodes.push(node);
+  }
+  for (const batch of batches.values()) {
+    const instanced = new THREE.InstancedMesh(batch.geometry, batch.material, batch.nodes.length);
+    instanced.frustumCulled = false;
+    instanced.name = batch.layer;
+    batch.nodes.forEach((node, i) => instanced.setMatrixAt(i, node.matrix));
+    instanced.instanceMatrix.needsUpdate = true;
+    instanced.visible = category(batch.layer) === 'roof' ? $('roofToggle').checked : true;
+    if (category(batch.layer) === 'roof') roofParts.push(instanced);
+    modelRoot.add(instanced);
+  }
+  for (const door of leafGroups.values()) {
+    interactables.push(door);
+  }
+  modelRoot.userData.materials = [...cache.values()];
+  if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-3, -1, -3), new THREE.Vector3(3, 3, 3));
+  const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+  testLights[0].position.set(center.x - size.x * .22, 2.3, center.z);
+  testLights[1].position.set(center.x + size.x * .2, 2.3, center.z);
+  orbit.target.set(center.x, Math.min(1.7, center.y), center.z);
+  camera.position.set(center.x + Math.max(size.x, size.z) * .8, Math.max(8, size.y * 1.6), center.z + Math.max(size.x, size.z) * .8);
+  orbit.update();
+  // Place player near the center with collision checks when moving.
+  player.set(center.x, standingHeight, center.z);
+  $('levelName').textContent = data.name;
+  $('levelSummary').textContent = data.stats.blocks + ' блоков · ' + data.stats.heads + ' текстурированных элементов';
+  $('objects').textContent = data.nodes.length.toLocaleString('ru-RU');
+  $('textures').textContent = cache.size.toLocaleString('ru-RU');
+  $('doors').textContent = leafGroups.size;
+  $('resetView').disabled = false;
+  $('empty').hidden = true;
+  setStatus('Сцена загружена', true);
+  toast('Уровень загружен. Клавиша E открывает ближайшую дверь в режиме ходьбы.');
+}
+function setMode(next) {
+  mode = next;
+  orbit.enabled = next === 'orbit';
+  $('orbitMode').classList.toggle('selected', next === 'orbit');
+  $('walkMode').classList.toggle('selected', next === 'walk');
+  $('crosshair').hidden = next !== 'walk';
+  $('hint').hidden = next !== 'walk';
+  $('modeHelp').textContent = next === 'walk' ? 'WASD ходьба · Shift бег · E дверь · мышь осмотр · ESC выход' : 'ЛКМ вращение · ПКМ перемещение · колесо масштаб';
+  if (next === 'walk') {
+    camera.position.copy(player);
+    camera.rotation.order = 'YXZ';
+    yaw = 0; pitch = 0;
+    camera.rotation.set(pitch, yaw, 0);
+    toast('Нажми по сцене, чтобы управлять камерой мышью.');
+  } else if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+}
+function resetCamera() {
+  if (!model) return;
+  const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+  orbit.target.copy(center);
+  camera.position.set(center.x + size.x * .8, Math.max(8, size.y * 1.6), center.z + size.z * .8);
+  orbit.update();
+  player.set(center.x, standingHeight, center.z);
+  if (mode === 'walk') camera.position.copy(player);
+}
+function blocked(x, z) {
+  if (!$('collisionsToggle').checked) return false;
+  const r = .22;
+  for (let i = 0; i < colliders.length; i++) {
+    const b = colliders[i];
+    if (b.max.y < .45 || b.min.y > 1.9) continue;
+    if (x + r > b.min.x && x - r < b.max.x && z + r > b.min.z && z - r < b.max.z) return true;
+  }
+  return false;
+}
+function interact() {
+  if (mode !== 'walk' || !model) return;
+  let closest, best = 2.3;
+  for (const door of interactables) {
+    const p = door.pivot.getWorldPosition(new THREE.Vector3());
+    const dist = p.distanceTo(player);
+    if (dist < best) { best = dist; closest = door; }
+  }
+  if (!closest) { toast('Рядом нет двери'); return; }
+  if (closest.info?.properties?.locked === 'true') { toast('Дверь заперта'); return; }
+  closest.open = !closest.open;
+  toast(closest.open ? 'Дверь открывается' : 'Дверь закрывается');
+}
+async function load(file) {
+  if (!file) return;
+  setLoading(true, 'Распаковка и чтение BDEngine...');
+  try {
+    await new Promise(resolve => setTimeout(resolve, 40));
+    const root = await decodeFile(file);
+    $('loadingDetail').textContent = 'Построение геометрии и материалов...';
+    await new Promise(resolve => setTimeout(resolve, 40));
+    const data = extractScene(root);
+    addScene(data);
+  } catch (error) {
+    console.error(error);
+    setStatus('Ошибка импорта');
+    toast(error.message || 'Не удалось прочитать файл');
+  } finally { setLoading(false); }
+}
+$('openFile').onclick = $('heroOpen').onclick = () => $('fileInput').click();
+$('fileInput').onchange = e => load(e.target.files?.[0]);
+$('resetView').onclick = resetCamera;
+$('orbitMode').onclick = () => setMode('orbit');
+$('walkMode').onclick = () => setMode('walk');
+$('roofToggle').onchange = e => roofParts.forEach(obj => obj.visible = e.target.checked);
+$('labelsToggle').onchange = e => labelParts.forEach(obj => obj.visible = e.target.checked);
+$('lightToggle').onchange = e => testLights.forEach(obj => obj.visible = e.target.checked);
+window.addEventListener('keydown', e => {
+  if (/^(Key[WASDE]|ShiftLeft|ShiftRight|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(e.code)) e.preventDefault();
+  held.add(e.code);
+  if (e.code === 'KeyE' && !e.repeat) interact();
+});
+window.addEventListener('keyup', e => held.delete(e.code));
+window.addEventListener('blur', () => held.clear());
+renderer.domElement.addEventListener('click', () => {
+  if (mode === 'walk' && document.pointerLockElement !== renderer.domElement) renderer.domElement.requestPointerLock?.();
+});
+document.addEventListener('mousemove', e => {
+  if (mode !== 'walk' || document.pointerLockElement !== renderer.domElement) return;
+  yaw -= e.movementX * .0024;
+  pitch = THREE.MathUtils.clamp(pitch - e.movementY * .0024, -1.5, 1.5);
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+});
+['dragenter', 'dragover'].forEach(event => viewport.addEventListener(event, e => { e.preventDefault(); viewport.classList.add('dragging'); }));
+['dragleave', 'drop'].forEach(event => viewport.addEventListener(event, e => { e.preventDefault(); viewport.classList.remove('dragging'); }));
+viewport.addEventListener('drop', e => load(e.dataTransfer?.files?.[0]));
+function updateWalk(dt) {
+  if (mode !== 'walk') return;
+  const side = +(held.has('KeyD') || held.has('ArrowRight')) - +(held.has('KeyA') || held.has('ArrowLeft'));
+  const forward = +(held.has('KeyW') || held.has('ArrowUp')) - +(held.has('KeyS') || held.has('ArrowDown'));
+  const len = Math.hypot(side, forward);
+  if (len) {
+    const speed = held.has('ShiftLeft') || held.has('ShiftRight') ? 5.2 : 2.7;
+    const dx = (Math.cos(yaw) * side - Math.sin(yaw) * forward) / len * speed * dt;
+    const dz = (-Math.sin(yaw) * side - Math.cos(yaw) * forward) / len * speed * dt;
+    if (!blocked(player.x + dx, player.z)) player.x += dx;
+    if (!blocked(player.x, player.z + dz)) player.z += dz;
+  }
+  camera.position.copy(player);
+}
+function animate() {
+  requestAnimationFrame(animate);
+  const now = performance.now(), dt = Math.min((now - lastTime) / 1000, .05);
+  lastTime = now;
+  orbit.update();
+  updateWalk(dt);
+  for (const door of interactables) {
+    const target = door.open ? (Number(door.info?.properties?.openAngle || 90) * Math.PI / 180) : 0;
+    const duration = Math.max(.15, Number(door.info?.properties?.durationMs || 550) / 1000);
+    const delta = THREE.MathUtils.clamp(target - door.spin.rotation.y, -dt * Math.PI / (2 * duration), dt * Math.PI / (2 * duration));
+    door.spin.rotation.y += delta;
+  }
+  renderer.render(scene, camera);
+  frames++;
+  if (now - fpsTime > 500) {
+    $('fps').textContent = Math.round(frames * 1000 / (now - fpsTime));
+    $('drawcalls').textContent = renderer.info.render.calls.toLocaleString('ru-RU');
+    fpsTime = now; frames = 0;
+  }
+}
+setMode('orbit');
+animate();
