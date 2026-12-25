@@ -491,3 +491,22 @@ function animate() {
 }
 setMode('orbit');
 animate();
+
+async function loadDefaultLevel() {
+  setLoading(true,'Загрузка станции V23...');
+  loading=true;
+  try {
+    const response=await fetch(new URL('../levels/Severnaya-12-v23-interactive.bdengine',import.meta.url));
+    if(!response.ok) throw new Error('HTTP '+response.status);
+    const blob=await response.blob();
+    loading=false;
+    await load(new File([blob],'Severnaya-12-v23-interactive.bdengine'));
+  } catch(error) {
+    loading=false;
+    setLoading(false);
+    setStatus('Не удалось загрузить станцию');
+    toast('Автозагрузка не удалась. Выбери файл вручную.');
+    console.error(error);
+  }
+}
+loadDefaultLevel();
