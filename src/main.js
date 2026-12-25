@@ -320,14 +320,20 @@ function blocked(x, z) {
 }
 function interact() {
   if (mode !== 'walk' || !model || document.pointerLockElement !== renderer.domElement) return;
-  let closest, best = 2.3;
-  for (const door of interactables) {
-    const p = door.pivot.getWorldPosition(new THREE.Vector3());
-    const dist = Math.hypot(p.x-player.x,p.z-player.z);
-    const range = Number(door.info?.properties?.interactionRange ?? 2);
-    if (dist < best && dist <= (Number.isFinite(range) ? range : 2)) { best = dist; closest = door; }
-  }
-  if (!closest) { toast('Рядом нет двери'); return; }
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2(0,0), camera);
+  modelRoot.updateMatrixWorld(true);
+  const hits = ray.intersectObjects(modelRoot.children,true).filter(hit => {
+    for(let o=hit.object;o;o=o.parent) if(!o.visible) return false;
+    return !labelParts.includes(hit.object);
+  });
+  const hit = hits[0];
+  const closest = hit && interactables.find(door => {
+    for(let o=hit.object;o;o=o.parent) if(o===door.spin) return true;
+    return false;
+  });
+  const range = Number(closest?.info?.properties?.interactionRange ?? 2);
+  if (!closest || hit.distance > (Number.isFinite(range) ? range : 2)) { toast('Наведи прицел на дверь'); return; }
   if ([true,'true'].includes(closest.info?.properties?.locked)) { toast('Дверь заперта'); return; }
   closest.open = !closest.open;
   toast(closest.open ? 'Дверь открывается' : 'Дверь закрывается');
@@ -385,13 +391,17 @@ document.addEventListener('mousemove', e => {
 ['dragenter', 'dragover'].forEach(event => viewport.addEventListener(event, e => { e.preventDefault(); viewport.classList.add('dragging'); }));
 ['dragleave', 'drop'].forEach(event => viewport.addEventListener(event, e => { e.preventDefault(); viewport.classList.remove('dragging'); }));
 viewport.addEventListener('drop', e => load(e.dataTransfer?.files?.[0]));
+let walkSpeed = 0, bobPhase = 0, bobOffset = 0;
 function updateWalk(dt) {
-  if (mode !== 'walk' || document.pointerLockElement !== renderer.domElement) return;
+  if (mode !== 'walk' || document.pointerLockElement !== renderer.domElement) { walkSpeed=0; bobOffset=0; return; }
+  const beforeX=player.x, beforeZ=player.z;
   const side = +(held.has('KeyD') || held.has('ArrowRight')) - +(held.has('KeyA') || held.has('ArrowLeft'));
   const forward = +(held.has('KeyW') || held.has('ArrowUp')) - +(held.has('KeyS') || held.has('ArrowDown'));
   const len = Math.hypot(side, forward);
+  const targetSpeed = len ? (held.has('ShiftLeft') || held.has('ShiftRight') ? 5.2 : 2.7) : 0;
+  walkSpeed = THREE.MathUtils.damp(walkSpeed,targetSpeed,14,dt);
   if (len) {
-    const speed = held.has('ShiftLeft') || held.has('ShiftRight') ? 5.2 : 2.7;
+    const speed = walkSpeed;
     const dx = (Math.cos(yaw) * side - Math.sin(yaw) * forward) / len * speed * dt;
     const dz = (-Math.sin(yaw) * side - Math.cos(yaw) * forward) / len * speed * dt;
     const steps = Math.max(1, Math.ceil(Math.hypot(dx,dz)/.06));
@@ -402,7 +412,11 @@ function updateWalk(dt) {
     const floor = floorAt(player.x,player.z);
     if (floor !== null) player.y = floor + standingHeight;
   }
+  const distance = Math.hypot(player.x-beforeX,player.z-beforeZ);
+  bobPhase += distance * 9;
+  bobOffset = THREE.MathUtils.damp(bobOffset,distance > .0001 ? Math.sin(bobPhase)*.025 : 0,14,dt);
   camera.position.copy(player);
+  camera.position.y += bobOffset;
 }
 function animate() {
   requestAnimationFrame(animate);
@@ -415,7 +429,8 @@ function animate() {
     const ms = Number(door.info?.properties?.durationMs ?? 550);
     const target = door.open ? THREE.MathUtils.degToRad(Number.isFinite(angle) ? angle : 90) : 0;
     const duration = Math.max(.15, Number.isFinite(ms) ? ms / 1000 : .55);
-    const delta = THREE.MathUtils.clamp(target - door.spin.rotation.y, -dt * Math.PI / (2 * duration), dt * Math.PI / (2 * duration));
+    const step = dt * Math.abs(THREE.MathUtils.degToRad(Number.isFinite(angle) ? angle : 90)) / duration;
+    const delta = THREE.MathUtils.clamp(target - door.spin.rotation.y, -step, step);
     door.spin.rotation.y += delta;
   }
   renderer.render(scene, camera);
