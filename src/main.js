@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { decodeFile, extractScene } from './importer.js?v=0.1.2';
+import { decodeFile, extractScene } from './importer.js?v=0.1.3';
 
 const $ = id => document.getElementById(id);
 const viewport = $('viewport');
@@ -40,6 +40,18 @@ let mode = 'orbit', yaw = 0, pitch = 0, lastTime = performance.now(), fpsTime = 
 const held = new Set();
 let loading = false;
 let floorBoxes = [];
+const wallGrid = new Map(), floorGrid = new Map();
+const cellSize = 2;
+function indexBox(grid,b) {
+  for(let x=Math.floor(b.min.x/cellSize);x<=Math.floor(b.max.x/cellSize);x++) for(let z=Math.floor(b.min.z/cellSize);z<=Math.floor(b.max.z/cellSize);z++) {
+    const key=x+','+z; if(!grid.has(key)) grid.set(key,[]); grid.get(key).push(b);
+  }
+}
+function nearby(grid,x,z,r=0) {
+  const result=new Set();
+  for(let i=Math.floor((x-r)/cellSize);i<=Math.floor((x+r)/cellSize);i++) for(let j=Math.floor((z-r)/cellSize);j<=Math.floor((z+r)/cellSize);j++) for(const b of grid.get(i+','+j)||[]) result.add(b);
+  return result;
+}
 const standingHeight = 1.65;
 const player = new THREE.Vector3(5, standingHeight, 5);
 let toastTimeout = 0;
@@ -160,6 +172,7 @@ function addScene(data) {
   modelRoot = new THREE.Group();
   scene.add(modelRoot);
   roofParts = []; labelParts = []; colliders = []; interactables = []; floorBoxes = [];
+  wallGrid.clear(); floorGrid.clear();
   objectCount = data.nodes.length;
   const cache = new Map(), batches = new Map(), leafGroups = new Map();
   bounds.makeEmpty();
@@ -217,6 +230,8 @@ function addScene(data) {
     if (category(batch.layer) === 'roof') roofParts.push(instanced);
     modelRoot.add(instanced);
   }
+  for (const b of colliders) indexBox(wallGrid,b);
+  for (const b of floorBoxes) indexBox(floorGrid,b);
   for (const door of leafGroups.values()) {
     interactables.push(door);
   }
@@ -241,6 +256,8 @@ function addScene(data) {
   toast('Уровень загружен. Клавиша E открывает ближайшую дверь в режиме ходьбы.');
 }
 function setMode(next) {
+  if(next === 'walk' && !model) { toast('Сначала загрузи уровень'); return; }
+  held.clear();
   mode = next;
   orbit.enabled = next === 'orbit';
   $('orbitMode').classList.toggle('selected', next === 'orbit');
@@ -264,13 +281,13 @@ function resetCamera() {
   const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
   orbit.target.copy(center);
   camera.position.set(center.x + size.x * .8, Math.max(8, size.y * 1.6), center.z + size.z * .8);
-  orbit.update();
+  if (mode === 'orbit') orbit.update();
   spawnPlayer(center);
-  if (mode === 'walk') camera.position.copy(player);
+  if (mode === 'walk') { camera.position.copy(player); camera.rotation.set(pitch,yaw,0,'YXZ'); }
 }
 function floorAt(x,z) {
   let y = -Infinity;
-  for (const b of floorBoxes) if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z) y = Math.max(y,b.max.y);
+  for (const b of nearby(floorGrid,x,z)) if (x >= b.min.x && x <= b.max.x && z >= b.min.z && z <= b.max.z) y = Math.max(y,b.max.y);
   return Number.isFinite(y) ? y : null;
 }
 function spawnPlayer(center) {
@@ -286,8 +303,7 @@ function spawnPlayer(center) {
 function blocked(x, z) {
   if (!$('collisionsToggle').checked) return false;
   const r = .22;
-  for (let i = 0; i < colliders.length; i++) {
-    const b = colliders[i];
+  for (const b of nearby(wallGrid,x,z,r)) {
     if (b.max.y < player.y - standingHeight + .15 || b.min.y > player.y + .15) continue;
     if (x + r > b.min.x && x - r < b.max.x && z + r > b.min.z && z - r < b.max.z) return true;
   }
@@ -307,7 +323,8 @@ function interact() {
   for (const door of interactables) {
     const p = door.pivot.getWorldPosition(new THREE.Vector3());
     const dist = Math.hypot(p.x-player.x,p.z-player.z);
-    if (dist < best) { best = dist; closest = door; }
+    const range = Number(door.info?.properties?.interactionRange ?? 2);
+    if (dist < best && dist <= (Number.isFinite(range) ? range : 2)) { best = dist; closest = door; }
   }
   if (!closest) { toast('Рядом нет двери'); return; }
   if ([true,'true'].includes(closest.info?.properties?.locked)) { toast('Дверь заперта'); return; }
@@ -351,8 +368,12 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => held.delete(e.code));
 window.addEventListener('blur', () => held.clear());
 document.addEventListener('pointerlockchange', () => held.clear());
+document.addEventListener('pointerlockerror', () => toast('Не удалось захватить мышь'));
+document.addEventListener('visibilitychange', () => { held.clear(); lastTime=performance.now(); });
 renderer.domElement.addEventListener('click', () => {
-  if (mode === 'walk' && document.pointerLockElement !== renderer.domElement) renderer.domElement.requestPointerLock?.();
+  if (mode === 'walk' && document.pointerLockElement !== renderer.domElement) {
+    try { renderer.domElement.requestPointerLock?.()?.catch?.(() => toast('Браузер не разрешил захват мыши')); } catch { toast('Браузер не разрешил захват мыши'); }
+  }
 });
 document.addEventListener('mousemove', e => {
   if (mode !== 'walk' || document.pointerLockElement !== renderer.domElement) return;
@@ -389,8 +410,10 @@ function animate() {
   if (mode === 'orbit') orbit.update();
   updateWalk(dt);
   for (const door of interactables) {
-    const target = door.open ? (Number(door.info?.properties?.openAngle || 90) * Math.PI / 180) : 0;
-    const duration = Math.max(.15, Number(door.info?.properties?.durationMs || 550) / 1000);
+    const angle = Number(door.info?.properties?.openAngle ?? 90);
+    const ms = Number(door.info?.properties?.durationMs ?? 550);
+    const target = door.open ? THREE.MathUtils.degToRad(Number.isFinite(angle) ? angle : 90) : 0;
+    const duration = Math.max(.15, Number.isFinite(ms) ? ms / 1000 : .55);
     const delta = THREE.MathUtils.clamp(target - door.spin.rotation.y, -dt * Math.PI / (2 * duration), dt * Math.PI / (2 * duration));
     door.spin.rotation.y += delta;
   }
