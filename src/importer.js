@@ -34,7 +34,7 @@ export async function decodeFile(file) {
 }
 
 function readMatrix(data) {
-  const values = Array.isArray(data) && data.length === 16 ? data : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const values = Array.isArray(data) && data.length === 16 && data.every(Number.isFinite) ? data : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   // BDEngine serializes row-major arrays. Three.js Matrix4.set accepts row-major arguments.
   return new THREE.Matrix4().set(...values);
 }
@@ -42,12 +42,18 @@ function readMatrix(data) {
 export function extractScene(root) {
   const nodes = [], markers = [], doors = new Map(), stats = { blocks: 0, heads: 0, labels: 0 };
   const maxNodes = 100000;
+  let visited = 0;
+  function properties(node) {
+    const p = node.customProperties;
+    if (Array.isArray(p)) return Object.fromEntries(p.filter(x => x && (x.key || x.name)).map(x => [x.key || x.name, x.value]));
+    return p && typeof p === 'object' ? p : {};
+  }
   function walk(node, parent, layer, door, leaf) {
-    if (nodes.length > maxNodes) throw new Error('Превышено ограничение в 100 000 объектов.');
-    const matrix = parent.clone().multiply(readMatrix(node.transforms));
+    if (++visited > maxNodes) throw new Error('Превышено ограничение в 100 000 объектов.');
+    const matrix = parent.clone().multiply(readMatrix(node.transforms ?? node.defaultTransform));
     if (node.isCollection) {
-      const currentLayer = parent === null ? node.name : layer;
-      const props = node.customProperties || {};
+      const currentLayer = layer;
+      const props = properties(node);
       const currentDoor = props.type === 'door' ? String(props.id || node.uuid || node.name) : door;
       if (props.type === 'door') doors.set(currentDoor, { id: currentDoor, name: node.name, properties: props });
       const currentLeaf = props.part === 'leaf' ? { doorId: currentDoor, matrix: matrix.clone() } : leaf;
@@ -57,7 +63,7 @@ export function extractScene(root) {
     if (node.isMarker) {
       // Markers use x/y/z instead of the display-matrix format.
       const p = new THREE.Vector3(+node.x || 0, +node.y || 0, +node.z || 0).applyMatrix4(parent);
-      markers.push({ position: p, properties: node.customProperties || {}, name: node.name });
+      markers.push({ position: p, properties: properties(node), name: node.name });
       return;
     }
     if (node.isItemDisplay) {
@@ -72,15 +78,10 @@ export function extractScene(root) {
       stats.labels++;
     }
   }
-  const identity = new THREE.Matrix4();
+  const identity = readMatrix(root.transforms ?? root.defaultTransform);
   for (const child of root.children) {
     const layer = child.name || 'Прочее';
-    // Top-level scene collections are exactly the runtime layer boundaries.
-    const transform = readMatrix(child.transforms);
-    if (child.isCollection) {
-      const props = child.customProperties || {};
-      for (const item of child.children || []) walk(item, transform, layer, props.id || null, null);
-    } else walk(child, identity, layer, null, null);
+    walk(child, identity, layer, null, null);
   }
   // Markers are sometimes nested inside collections; the scene name stays source-owned.
   return { name: root.name || 'BDEngine level', nodes, markers, doors: [...doors.values()], stats, textures: root.refs?.paintTextures || [] };
