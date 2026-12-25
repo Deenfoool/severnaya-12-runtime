@@ -69,6 +69,7 @@ resize();
 
 function headGeometry() {
   const geometry = new THREE.BoxGeometry(.5, .5, .5);
+  geometry.translate(0, -.25, 0);
   const uv = geometry.attributes.uv;
   // Standard Minecraft 64x64 skin: right, left, top, bottom, front, back.
   const regions = [[0, 8], [16, 8], [8, 0], [16, 0], [8, 8], [24, 8]];
@@ -84,7 +85,7 @@ function headGeometry() {
   return geometry;
 }
 const headBox = headGeometry();
-const blockBox = new THREE.BoxGeometry(1, 1, 1);
+const blockBox = new THREE.BoxGeometry(1, 1, 1).translate(.5, .5, .5);
 const loader = new THREE.TextureLoader();
 const blockColors = {
   stone: '#8b9090', gray_concrete: '#777d80', light_gray_concrete: '#a4a8a2',
@@ -137,7 +138,9 @@ function category(name) {
 }
 function computeBounds(node) {
   const dimension = node.kind === 'head' ? .5 : 1;
-  return new THREE.Box3().setFromCenterAndSize(new THREE.Vector3(), new THREE.Vector3(dimension, dimension, dimension)).applyMatrix4(node.matrix);
+  const geometry = node.kind === 'head' ? headBox : blockBox;
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  return geometry.boundingBox.clone().applyMatrix4(node.matrix);
 }
 function addScene(data) {
   if (modelRoot) {
@@ -220,7 +223,7 @@ function addScene(data) {
   camera.position.set(center.x + Math.max(size.x, size.z) * .8, Math.max(8, size.y * 1.6), center.z + Math.max(size.x, size.z) * .8);
   orbit.update();
   // Place player near the center with collision checks when moving.
-  player.set(center.x, standingHeight, center.z);
+  spawnPlayer(center);
   $('levelName').textContent = data.name;
   $('levelSummary').textContent = data.stats.blocks + ' блоков · ' + data.stats.heads + ' текстурированных элементов';
   $('objects').textContent = data.nodes.length.toLocaleString('ru-RU');
@@ -245,7 +248,10 @@ function setMode(next) {
     yaw = 0; pitch = 0;
     camera.rotation.set(pitch, yaw, 0);
     toast('Нажми по сцене, чтобы управлять камерой мышью.');
-  } else if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+  } else {
+    if (document.pointerLockElement === renderer.domElement) document.exitPointerLock();
+    if (model) resetCamera();
+  }
 }
 function resetCamera() {
   if (!model) return;
@@ -253,8 +259,17 @@ function resetCamera() {
   orbit.target.copy(center);
   camera.position.set(center.x + size.x * .8, Math.max(8, size.y * 1.6), center.z + size.z * .8);
   orbit.update();
-  player.set(center.x, standingHeight, center.z);
+  spawnPlayer(center);
   if (mode === 'walk') camera.position.copy(player);
+}
+function spawnPlayer(center) {
+  player.set(center.x, standingHeight, center.z);
+  for (let radius = 0; radius <= 5; radius += .25) {
+    for (let a = 0; a < 16; a++) {
+      const x = center.x + radius * Math.cos(a * Math.PI / 8), z = center.z + radius * Math.sin(a * Math.PI / 8);
+      if (!blocked(x, z)) { player.set(x, standingHeight, z); return; }
+    }
+  }
 }
 function blocked(x, z) {
   if (!$('collisionsToggle').checked) return false;
@@ -310,6 +325,7 @@ window.addEventListener('keydown', e => {
 });
 window.addEventListener('keyup', e => held.delete(e.code));
 window.addEventListener('blur', () => held.clear());
+document.addEventListener('pointerlockchange', () => held.clear());
 renderer.domElement.addEventListener('click', () => {
   if (mode === 'walk' && document.pointerLockElement !== renderer.domElement) renderer.domElement.requestPointerLock?.();
 });
@@ -323,7 +339,7 @@ document.addEventListener('mousemove', e => {
 ['dragleave', 'drop'].forEach(event => viewport.addEventListener(event, e => { e.preventDefault(); viewport.classList.remove('dragging'); }));
 viewport.addEventListener('drop', e => load(e.dataTransfer?.files?.[0]));
 function updateWalk(dt) {
-  if (mode !== 'walk') return;
+  if (mode !== 'walk' || document.pointerLockElement !== renderer.domElement) return;
   const side = +(held.has('KeyD') || held.has('ArrowRight')) - +(held.has('KeyA') || held.has('ArrowLeft'));
   const forward = +(held.has('KeyW') || held.has('ArrowUp')) - +(held.has('KeyS') || held.has('ArrowDown'));
   const len = Math.hypot(side, forward);
@@ -340,7 +356,7 @@ function animate() {
   requestAnimationFrame(animate);
   const now = performance.now(), dt = Math.min((now - lastTime) / 1000, .05);
   lastTime = now;
-  orbit.update();
+  if (mode === 'orbit') orbit.update();
   updateWalk(dt);
   for (const door of interactables) {
     const target = door.open ? (Number(door.info?.properties?.openAngle || 90) * Math.PI / 180) : 0;
