@@ -85,7 +85,8 @@ function headGeometry() {
   geometry.translate(0, -.25, 0);
   const uv = geometry.attributes.uv;
   // Standard Minecraft 64x64 skin: right, left, top, bottom, front, back.
-  const regions = [[0, 8], [16, 8], [8, 0], [16, 0], [8, 8], [24, 8]];
+  // BDEngine head front faces local -Z; Three.js box order is +X,-X,+Y,-Y,+Z,-Z.
+  const regions = [[0, 8], [16, 8], [8, 0], [16, 0], [24, 8], [8, 8]];
   for (let face = 0; face < 6; face++) {
     const [x, y] = regions[face];
     for (let i = 0; i < 4; i++) {
