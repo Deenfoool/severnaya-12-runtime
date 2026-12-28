@@ -1,0 +1,1851 @@
+<!doctype html>
+<html lang="ru">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data: blob:;font-src data:"
+  />
+  <title>ПОЛЮС-90 / Северная-12</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      border-radius: 0;
+    }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #070a0e;
+      color: #162739;
+      font:
+        15px Arial,
+        sans-serif;
+      --paper: #d4d8d6;
+      --deep: #133972;
+      --edge: inset 1px 1px white, inset -1px -1px #283846, inset 2px 2px #edece7, inset -2px -2px #899296;
+      --well: inset 1px 1px #556477, inset -1px -1px white, inset 2px 2px #8f999f;
+    }
+    #glass {
+      position: absolute;
+      width: 800px;
+      height: 600px;
+      transform-origin: 0 0;
+    }
+    #pc.curved {
+      border-radius: 25px / 20px;
+    }
+    #pc.curved::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10002;
+      background: radial-gradient(
+        ellipse at 50% 49%,
+        transparent 57%,
+        rgba(0, 8, 21, 0.14) 86%,
+        rgba(0, 4, 10, 0.38)
+      );
+      box-shadow: inset 0 0 12px #02071955;
+      border-radius: inherit;
+    }
+    #pc {
+      position: absolute;
+      width: 800px;
+      height: 600px;
+      transform-origin: 0 0;
+      overflow: hidden;
+      user-select: none;
+      isolation: isolate;
+    }
+    #pc.crt:after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10001;
+      background: repeating-linear-gradient(#00100911 0 1px, transparent 1px 3px);
+      box-shadow: inset 0 0 34px #011b2033;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #sky {
+      position: absolute;
+      image-rendering: pixelated;
+      width: 800px;
+      height: 562px;
+    }
+    button,
+    input,
+    textarea,
+    select {
+      font: inherit;
+      color: inherit;
+      background: white;
+      border: none;
+      box-shadow: var(--well);
+      padding: 7px 10px;
+    }
+    button {
+      background: var(--paper);
+      box-shadow: var(--edge);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    button:hover {
+      background: #e8ebea;
+    }
+    button:active,
+    button.sel {
+      box-shadow: var(--well);
+      background: #bbc9d4;
+    }
+    input:focus,
+    textarea:focus,
+    button:focus-visible {
+      outline: 2px solid #3475a5;
+      outline-offset: -2px;
+    }
+    textarea {
+      resize: none;
+      line-height: 1.35;
+      width: 100%;
+      user-select: text;
+      font: 15px/1.35 monospace;
+    }
+    input {
+      min-width: 0;
+    }
+    input[type="checkbox"],
+    input[type="range"] {
+      box-shadow: none;
+    }
+    h3 {
+      margin: 0 0 12px;
+      color: var(--deep);
+      font: bold 14px monospace;
+      letter-spacing: 1px;
+    }
+    p {
+      line-height: 1.4;
+      margin: 8px 0;
+    }
+    small,
+    .muted {
+      color: #425974;
+      font-size: 14px;
+    }
+    footer,
+    .row,
+    .title,
+    label,
+    #tasks,
+    #start,
+    #tray {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    footer {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 39px;
+      z-index: 9000;
+      background: var(--paper);
+      border-top: 2px solid white;
+      padding: 4px;
+    }
+    footer button {
+      padding: 4px 8px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      height: 29px;
+    }
+    #start {
+      font-weight: bold;
+      flex: none;
+    }
+    #tasks {
+      flex: 1;
+      overflow: hidden;
+      gap: 3px;
+    }
+    #tasks button {
+      max-width: 138px;
+      flex: auto;
+      min-width: 0;
+      text-align: left;
+    }
+    #tray {
+      box-shadow: var(--well);
+      padding: 6px 9px;
+      font: 14px monospace;
+      height: 29px;
+      gap: 12px;
+    }
+    #status {
+      font-size: 12px;
+    }
+    #clock {
+      font-weight: bold;
+    }
+    #icons {
+      display: grid;
+      grid-template-rows: repeat(6, 89px);
+      grid-auto-flow: column;
+      position: absolute;
+      left: 5px;
+      top: 10px;
+    }
+    #icons button {
+      width: 93px;
+      background: none;
+      color: white;
+      box-shadow: none;
+      padding: 0;
+      text-shadow:
+        1px 2px 2px #091932,
+        1px 1px #081632;
+    }
+    #icons button:hover,
+    #icons button:focus-visible {
+      background: #3363a361;
+      outline: 1px dotted #f6e8cd;
+    }
+    svg {
+      display: block;
+    }
+    #icons svg {
+      width: 44px;
+      height: 44px;
+      margin: 0 auto 5px;
+      filter: drop-shadow(2px 3px #00112e88);
+    }
+    #icons span {
+      font-weight: bold;
+      font-size: 14px;
+    }
+    #mark {
+      position: absolute;
+      right: 28px;
+      top: 27px;
+      text-align: right;
+      font: 13px monospace;
+      letter-spacing: 2px;
+      color: #c2d7ee;
+      text-shadow: 2px 2px #102e52;
+    }
+    #mark strong {
+      display: block;
+      color: white;
+      font: bold 24px monospace;
+      letter-spacing: 1px;
+      margin-bottom: 4px;
+    }
+    .win {
+      position: absolute;
+      background: var(--paper);
+      box-shadow:
+        var(--edge),
+        4px 5px #07162b77;
+      padding: 4px;
+      display: flex;
+      flex-direction: column;
+      max-height: 561px;
+    }
+    .title {
+      height: 28px;
+      flex-shrink: 0;
+      background: #687886;
+      padding: 3px;
+      color: white;
+      cursor: move;
+      touch-action: none;
+      gap: 2px;
+    }
+    .active .title {
+      background: linear-gradient(90deg, #103067, #286ba0);
+    }
+    .title b {
+      flex: 1;
+      margin-left: 4px;
+    }
+    .title button {
+      padding: 0;
+      width: 23px;
+      height: 21px;
+      color: #172131;
+      font-weight: bold;
+    }
+    .content {
+      padding: 13px;
+      overflow: auto;
+      flex: 1;
+    }
+    label,
+    .row {
+      justify-content: space-between;
+      margin: 6px 0;
+    }
+    label input {
+      width: 170px;
+    }
+    .action {
+      font-weight: bold;
+      outline: 1px solid #142434;
+    }
+    article {
+      border-bottom: 1px dotted #8499ad;
+      padding: 9px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      user-select: text;
+      line-height: 1.35;
+    }
+    .list {
+      overflow: auto;
+      max-height: 208px;
+      background: white;
+      box-shadow: var(--well);
+      padding: 3px;
+      margin: 8px 0;
+    }
+    .list button,
+    #menu button {
+      display: flex;
+      align-items: center;
+      text-align: left;
+      gap: 9px;
+      width: 100%;
+      box-shadow: none;
+      background: none;
+      padding: 6px 9px;
+      overflow-wrap: anywhere;
+    }
+    .list button:hover,
+    #menu button:hover,
+    .list button.sel {
+      background: var(--deep);
+      color: white;
+    }
+    #menu {
+      position: absolute;
+      bottom: 36px;
+      left: 4px;
+      width: 232px;
+      background: var(--paper);
+      box-shadow:
+        var(--edge),
+        4px 5px #0005;
+      z-index: 9500;
+      padding: 4px;
+    }
+    #menu:before {
+      content: "ПОЛЮС-90   /   3.0";
+      display: block;
+      padding: 9px;
+      color: white;
+      background: var(--deep);
+      font: bold 16px monospace;
+    }
+    #menu kbd {
+      margin-left: auto;
+    }
+    #toast {
+      position: absolute;
+      right: 8px;
+      bottom: 45px;
+      max-width: 655px;
+      background: #fff2bc;
+      padding: 11px;
+      z-index: 9600;
+      pointer-events: none;
+      border: 1px solid;
+      box-shadow: 3px 4px #0005;
+    }
+    #off {
+      position: absolute;
+      inset: 0;
+      background: #06090c;
+      z-index: 10000;
+      display: grid;
+      place-items: center;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(9, 34px);
+      gap: 2px;
+      margin: 10px auto;
+      width: max-content;
+    }
+    .grid button {
+      height: 32px;
+      padding: 0;
+      font-weight: bold;
+    }
+    .grid .dug {
+      background: #eee;
+      box-shadow: var(--well);
+      color: var(--deep);
+    }
+    .pair {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .map {
+      display: grid;
+      gap: 3px;
+      grid-template-columns: repeat(4, 1fr);
+      margin: 10px 0;
+    }
+    .map button {
+      height: 85px;
+      font-size: 14px;
+    }
+    .map .hall {
+      grid-column: span 4;
+      height: 37px;
+    }
+    .map .here {
+      background: #9ac8de;
+    }
+    meter {
+      width: 170px;
+      height: 22px;
+    }
+    #pic img {
+      display: block;
+      max-width: 100%;
+      max-height: 232px;
+      margin: auto;
+    }
+    #tasks button {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      justify-content: center;
+    }
+    #tasks svg {
+      flex: none;
+    }
+    .keys {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+    }
+    .keys button {
+      font-size: 18px;
+      height: 40px;
+    }
+    #display {
+      text-align: right;
+      font: 24px monospace;
+      background: white;
+      box-shadow: var(--well);
+      padding: 10px;
+      margin-bottom: 8px;
+      overflow: auto;
+    }
+    #win-weather form,
+    #win-energy .readings {
+      border: 1px solid #87939e;
+      padding: 5px 13px 10px;
+    }
+    #win-mail .list {
+      max-height: 160px;
+    }
+    #win-files .list {
+      height: 100px;
+    }
+    .list article button {
+      display: inline-block;
+      width: auto;
+      background: var(--paper);
+      box-shadow: var(--edge);
+      padding: 6px 11px;
+      color: #162739;
+    }
+    .list article button:hover {
+      background: #edf1f4;
+    }
+    .win:has(.title button[aria-label="Восстановить"]) .list {
+      max-height: 270px;
+    }
+    #win-journal .list:empty {
+      display: none;
+    }
+  #reader{position:fixed;inset:0;margin:auto;background:#27373c;color:#f5efd9;padding:0;width:min(790px,99vw);height:min(740px,98vh);max-height:99vh;max-width:99vw;border:1px solid #788785;font:15px Arial;overflow:hidden}
+#reader[open],#reader .rbody{display:flex;flex-direction:column;min-height:0}
+#reader::backdrop{background:#0b1417c2;backdrop-filter:blur(4px)}
+#reader .rhead,#reader .rbar{display:flex;align-items:center;gap:7px;padding:8px;flex-wrap:wrap}
+#reader .rbar{background:#47514d;justify-content:center}
+#reader button{background:#efe8d5;color:#182a2d;box-shadow:none;border:0;font:600 14px Arial;padding:8px 11px;cursor:pointer;height:auto;width:auto}
+#reader button:hover{background:#ffc675}#reader button:disabled{opacity:.42}
+#reader .name{letter-spacing:1px;flex:1;text-align:center}#reader .signal{color:#ffd590}
+#reader .scroll,#reader .registry{overflow:auto;min-height:0;flex:1}
+#reader .rbody{flex:1;padding:0 12px 12px}
+#reader input,#reader textarea{height:auto;min-width:0;width:100%;margin:0;padding:7px;background:#fffbee;border:0;box-shadow:none;font:17px Georgia;color:#193e67}
+#reader textarea{min-height:110px}
+#reader .registry{padding:10px 24px;background:#e6dfc9;color:#27373c}
+#reader .registry button{display:block;width:100%;text-align:left;border-bottom:1px solid #b7ad95}
+#reader .registry h3{margin:16px 0 7px;font:700 16px Georgia;color:#7a342b}
+#reader .leaf{margin:12px auto;width:96%;min-height:94%;background:linear-gradient(100deg,#d9cba7,#f7efd9 8%,#f0e5c7 85%,#ddcea8);color:#322a22;font-family:"Courier New",monospace;line-height:1.55;padding:6% 9%;animation:lift .22s ease-out}
+#reader .leaf h2{color:#713c2d;font:bold 1.27em Georgia;border-bottom:1px solid #9a8061;padding-bottom:14px}
+#reader .leaf small{font-size:.68em;letter-spacing:1px}
+#reader .rform{display:grid;grid-template-columns:30% 70%;background:#f2e7ca;color:#24271e;padding:12px;min-height:100%}
+#reader .compare{grid-template-columns:24% 38% 38%}
+#reader .rform>*{border-bottom:1px solid #aeb19b;padding:4px;display:flex;align-items:center;gap:5px;margin:0;font:15px Georgia;overflow-wrap:anywhere;min-width:0}
+#reader .rform b{color:#843e2f;font-weight:bold}
+#reader .pencell{flex-wrap:wrap;color:#1b3d5a;white-space:pre-wrap}
+#reader .pencell input,#reader .pencell textarea{flex:1;background:#fff9e887}
+#reader .pencell button{color:#864c39;background:transparent}
+#reader s{color:#7b6350;max-width:100%}
+@keyframes lift{from{transform:translateY(25px) rotate(-2deg);opacity:.2}}
+#reader.outdoor::backdrop{background:#121c22}
+#reader.outdoor .rhead{background:#3c3830}
+#reader .scroll{scrollbar-color:#a89b77 #514b3e}
+</style>
+  <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+    <defs>
+      <filter
+        id="tube"
+        filterUnits="userSpaceOnUse"
+        x="-40"
+        y="-40"
+        width="880"
+        height="680"
+        color-interpolation-filters="sRGB"
+      >
+        <feOffset id="opticalOffset" in="SourceGraphic" dx="0" dy="0" result="flat" />
+        <feImage id="pixelMap" x="0" y="0" width="800" height="600" preserveAspectRatio="none" result="map" />
+        <feDisplacementMap
+          id="lens"
+          in="flat"
+          in2="map"
+          xChannelSelector="R"
+          yChannelSelector="G"
+          scale="0"
+          x="0"
+          y="0"
+          width="800"
+          height="600"
+        />
+      </filter>
+    </defs>
+  </svg>
+  <div id="glass">
+    <main id="pc">
+      <canvas id="sky" width="400" height="281"></canvas>
+      <div id="mark">
+        <strong>СЕВЕРНАЯ-12</strong>
+        ПУНКТ НАБЛЮДЕНИЯ
+      </div>
+      <div id="icons"></div>
+      <div id="menu" hidden></div>
+      <div id="toast" hidden></div>
+      <footer>
+        <button id="start">
+          <svg width="22" height="21" viewBox="0 0 22 21">
+            <path fill="#12396f" d="M1 1h20v19H1z" />
+            <path fill="white" d="M2 17 10 5l4 7 3-4 4 9z" />
+            <circle fill="#ffb63f" cx="16" cy="5" r="2" />
+          </svg>
+          Полюс
+        </button>
+        <button id="papers44">Планшет</button><div id="tasks"></div>
+        <div id="tray">
+          <span id="status"></span>
+          <time id="clock"></time>
+        </div>
+      </footer>
+      <div id="off" hidden></div>
+    </main>
+  </div>
+  <script>
+    "use strict";
+    const $ = (s) => document.querySelector(s),
+      pc = $("#pc"),
+      game = location.search.includes("fabric"),
+      esc = (v) => String(v).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+    // The filter samples the flat screen at (x + dx, y + dy).
+    // Keep the centre nearly flat, with the strongest bend at the corners.
+    const glass = $("#glass"),
+      offset = $("#opticalOffset"),
+      lens = $("#lens");
+    const maxShift = 32;
+    function displacement(x, y) {
+      const u = (x - 400) / 400,
+        v = (y - 300) / 300;
+      return [u * (2 * u * u + 28 * v * v), v * (2 * v * v + 21 * u * u)];
+    }
+    function makeLens() {
+      const canvas = document.createElement("canvas");
+      canvas.width = 800;
+      canvas.height = 600;
+      const ctx = canvas.getContext("2d"),
+        pixels = ctx.createImageData(800, 600);
+      for (let y = 0; y < 600; y++)
+        for (let x = 0; x < 800; x++) {
+          const i = 4 * (y * 800 + x),
+            [dx, dy] = displacement(x + 0.5, y + 0.5);
+          pixels.data[i] = 255 * (0.5 + dx / (2 * maxShift));
+          pixels.data[i + 1] = 255 * (0.5 + dy / (2 * maxShift));
+          pixels.data[i + 3] = 255;
+        }
+      ctx.putImageData(pixels, 0, 0);
+      $("#pixelMap").setAttribute("href", canvas.toDataURL());
+    }
+    makeLens();
+    let strength = 0,
+      lastX = 0,
+      lastY = 0;
+    function flatPoint(e) {
+      const r = glass.getBoundingClientRect();
+      let x = (e.clientX - r.left) / scale,
+        y = (e.clientY - r.top) / scale;
+      const [dx, dy] = displacement(x, y);
+      return [x + dx * strength, y + dy * strength];
+    }
+    // SVG filters only change paint. Shift the native hit region under the
+    // pointer and undo that translation in the first stage of the filter.
+    function alignPointer(e) {
+      const r = glass.getBoundingClientRect();
+      let x = (e.clientX - r.left) / scale,
+        y = (e.clientY - r.top) / scale;
+      const [dx, dy] = displacement(Math.max(0, Math.min(x, 800)), Math.max(0, Math.min(y, 600)));
+      setOffset(Math.round(dx * strength), Math.round(dy * strength));
+    }
+    function setOffset(x, y) {
+      if (lastX === x && lastY === y) return;
+      lastX = x;
+      lastY = y;
+      pc.style.transform = "translate(" + -x + "px," + -y + "px)";
+      offset.setAttribute("dx", x);
+      offset.setAttribute("dy", y);
+    }
+    window.addEventListener("pointermove", alignPointer, true);
+    let scale = 1;
+    function resize() {
+      scale = Math.min(innerWidth / 800, innerHeight / 600);
+      glass.style.transform =
+        "translate(" +
+        (innerWidth - 800 * scale) / 2 +
+        "px," +
+        (innerHeight - 600 * scale) / 2 +
+        "px) scale(" +
+        scale +
+        ")";
+    }
+    onresize = resize;
+    resize();
+    function wallpaper() {
+      const c = $("#sky").getContext("2d");
+      let seed = 127;
+      const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      function rect(x, y, w, h, color) {
+        c.fillStyle = color;
+        c.fillRect(Math.floor(x), Math.floor(y), w, h);
+      }
+      function line(x, y, a, b, color) {
+        let n = Math.max(Math.abs(x - a), Math.abs(y - b), 1);
+        for (let i = 0; i <= n; i++) rect(x + ((a - x) * i) / n, y + ((b - y) * i) / n, 1, 1, color);
+      }
+      const navy = "#0d2345",
+        snow = "#d8edf8",
+        lit = "#ffcb73",
+        steel = "#355582";
+      let g = c.createLinearGradient(0, 0, 0, 176);
+      ["#091731", "#123966", "#4877a2", "#cf9393", "#ffd695"].forEach((col, i) =>
+        g.addColorStop([0, 0.44, 0.69, 0.88, 1][i], col),
+      );
+      rect(0, 0, 400, 281, g);
+      for (let i = 0; i < 210; i++) rect(rand() * 400, rand() * 123, 1, 1, rand() < 0.3 ? snow : "#84a4c4");
+      for (let x = 0; x < 400; x++) {
+        let h = 94 + 18 * Math.sin(x * 0.022) + 7 * Math.cos(x * 0.052),
+          v = 0.16 + 0.18 * rand();
+        for (let j = 0; j < 68; j++) rect(x, h - j, 1, 1, "rgba(87,252,205," + v * (1 - j / 68) ** 2 + ")");
+      }
+      for (let y = -20; y <= 20; y++) {
+        let r = Math.floor(Math.sqrt(400 - y * y));
+        rect(270 - r, 90 + y, 2 * r, 1, "#ffefcc");
+      }
+      for (let i = 0; i < 38; i++) rect(rand() * 400, 108 + rand() * 53, rand() * 49, 1, "#ffe3bd55");
+      for (let k = 0; k < 3; k++) {
+        let rough = 0;
+        for (let x = 0; x < 400; x++) {
+          rough = rough * 0.93 + rand() * 2 - 1;
+          let t = x + 39 * k,
+            h =
+              138 +
+              18 * k +
+              12 * Math.sin(t * 0.042) +
+              7 * Math.cos(0.101 * t) +
+              rough +
+              9 * Math.sin(x * 0.015);
+          rect(x, h, 1, 78, ["#97869e", "#525d87", "#263e69"][k]);
+          rect(
+            x,
+            h,
+            1,
+            Math.max(1, 4 + 4 * Math.sin(0.11 * t) + rand() * 3 - 2 * k),
+            ["#ffd6bc", "#b6bdd5", "#8299bc"][k],
+          );
+        }
+      }
+      for (let y = 183; y < 281; y++) {
+        let h = 6 * Math.sin(y * 0.19);
+        rect(0, y, 400, 1, y < 210 ? "#a0b6d2" : y < 238 ? "#7794ba" : "#526f9b");
+        for (let i = 0; i < 7; i++)
+          rect(rand() * 400 + h, y, rand() * 61, 1, rand() > 0.5 ? "#daedff4a" : "#122e593d");
+      }
+      for (let x = 0; x < 400; x++) {
+        let y = 213 + Math.sin(x * 0.018) * 8;
+        rect(x, y, 1, 9, snow);
+        rect(x, y + 9, 1, 7 + rand() * 4, "#a2bad5");
+      }
+      for (let i = 0; i < 26; i++) {
+        let x = 160 + rand() * 157;
+        rect(x, 202 + rand() * 9, rand() * 39, 3, steel);
+      }
+      function hut(x, y, w, h) {
+        rect(x + 2, y, w - 4, h + 4, navy);
+        rect(x, y, w, h, "#923d38");
+        rect(x, y, 16, h, "#512f48");
+        for (let j = 17; j < w; j += 3) rect(x + j, y, 1, h, "#b6513e");
+        for (let i = 0; i < 8; i++) {
+          rect(x - 3 + i, y - i, w + 6 - i * 2, 1, i < 2 ? navy : i < 6 ? "#7795b9" : snow);
+        }
+        for (let j = 21; j < w - 8; j += 15) {
+          rect(x + j - 2, y + 4, 11, 11, navy);
+          rect(x + j, y + 5, 7, 8, lit);
+          rect(x + j, y + 5, 7, 3, "#ffefad");
+          rect(x + j + 3, y + 5, 1, 8, "#894437");
+        }
+        rect(x + 5, y + 5, 8, h - 5, navy);
+        rect(x + 5, y + 4, 8, 1, lit);
+      }
+      hut(276, 183, 49, 17);
+      hut(172, 183, 55, 18);
+      hut(208, 177, 76, 26);
+      rect(224, 160, 4, 11, navy);
+      rect(223, 160, 6, 2, snow);
+      for (let i = 0; i < 29; i++) rect(225 + i * 2, 154 - i * 0.9, 6 + rand() * 12, 4, "#fff2dc44");
+      for (let s of [-1, 1]) {
+        line(335, 100, 335 + s * 10, 204, navy);
+        line(335, 122, 335 + s * 41, 209, steel);
+        for (let j = 0; j < 10; j++) {
+          let y = 104 + j * 10;
+          line(335 - j * s, y, 335 + (j + 1) * s, y + 10, navy);
+          line(335 - j, y, 335 + j, y, navy);
+        }
+      }
+      rect(335, 86, 1, 119, navy);
+      rect(334, 85, 3, 3, "#ff5938");
+      rect(330, 106, 11, 2, navy);
+      for (let i = 0; i < 9; i++) {
+        let y = 207 + i * 6 + i * i * 0.6,
+          x = 218 + i * 4 + i * i * 0.75;
+        rect(x, y, 3 + i, 2 + i * 0.35, steel);
+        rect(x + 7 + i * 2, y + 2, 3 + i, 2 + i * 0.35, steel);
+      }
+      for (let j = 0; j < 4; j++) {
+        let x = 186 - 19 * j - j * j * 3,
+          y = 213 + 8 * j + j * j * 2;
+        rect(x, y - 17 - j * 6, 2 + j, 18 + j * 6, navy);
+        rect(x, y - 17 - j * 6, 2 + j, 3 + j, "#ff9651");
+        if (j < 3)
+          for (let i = 0; i < 22 + j * 6; i++)
+            rect(x - i, y - 13 - j * 6 + 5 * Math.sin((Math.PI * i) / (22 + j * 6)) + i * 0.24, 1, 1, navy);
+      }
+    }
+    wallpaper();
+
+    const titles = {
+      weather: "Метео",
+      journal: "Журнал",
+      mail: "Радио",
+      files: "Файлы",
+      map: "Станция",
+      energy: "Питание",
+      photos: "Снимки",
+      mines: "Сапёр",
+      settings: "Система",
+      help: "Справка",
+      calc: "Калькулятор",
+    };
+
+    let toastTimer;
+    function notify(s) {
+      let t = $("#toast");
+      t.hidden = false;
+      t.textContent = s;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => (t.hidden = true), 3200);
+    }
+    let state = {
+      log: [],
+      files: {
+        "C:": {
+          "СМЕНА.TXT":
+            "Перед выходом сравнить время станции и часов на посту.\n\nЗаписать показания приборов. Внести сводку. При обрыве связи сохранить радиограмму в исходящих.",
+        },
+        "A:": { "МЕТЕО.TXT": "Полевой архив. Зимовка № 12." },
+      },
+      disk: false,
+      mail: [
+        { from: "Диспетчер", body: "После обхода внесите сводку. Не округляйте показания до целых делений." },
+      ],
+      wins: {},
+      draft: {},
+      photos: [],
+      crt: false,
+      curve: 60,
+      brightness: 100,
+    };
+    const key = "polus90.2." + (new URLSearchParams(location.search).get("world") || "browser");
+    try {
+      let raw = localStorage.getItem(key);
+      if (raw) Object.assign(state, JSON.parse(raw));
+      else if (!game) state.log = JSON.parse(localStorage.getItem("s12.v33.journal") || "[]");
+    } catch {
+      notify("Диск недоступен. Временная сессия");
+    }
+    let ready = false,
+      worldDisk = false,
+      delay;
+    function persist() {
+      if (!ready || !worldDisk) return;
+      const data = JSON.stringify(state);
+      if (data.length >= 4999994) return notify("Диск мира заполнен");
+      window.polusQuery({
+        request: "write:" + data,
+        onSuccess: () => {},
+        onFailure: () => notify("Не удалось записать диск мира"),
+      });
+    }
+    function save() {
+      if (!ready) return false;
+      const data = JSON.stringify(state);
+      if (data.length >= 4999994) {
+        notify("Диск заполнен. Освободите место");
+        return false;
+      }
+      if (worldDisk) {
+        clearTimeout(delay);
+        delay = setTimeout(persist, 250);
+      }
+      try {
+        localStorage.setItem(key, data);
+        return true;
+      } catch {
+        if (worldDisk) return true;
+        notify("Диск недоступен или заполнен. Данные в памяти");
+        return false;
+      }
+    }
+    let host = { power: true, online: false, time: null, energy: null, externalPower: true },
+      windows = new Map(),
+      topZ = 5;
+    const now = () => host.time || new Date().toLocaleTimeString("ru-RU"),
+      stamp = () => (host.time ? "Сутки " + host.day + " · " + now() : new Date().toLocaleString("ru-RU"));
+    function tick() {
+      $("#clock").textContent = now().slice(0, 5);
+      $("#status").textContent =
+        (state.disk ? "A:  " : "") +
+        (host.time ? "Сутки " + host.day : "АРМ 01") +
+        "  │  " +
+        (host.online && host.send ? "Связь" : "Автономно");
+    }
+    setInterval(tick, 1000);
+    tick();
+    function prefs() {
+      pc.classList.toggle("crt", state.crt);
+      strength = Math.min(100, Math.max(0, state.curve)) / 100;
+      setOffset(0, 0);
+      lens.setAttribute("scale", 2 * maxShift * strength);
+      pc.classList.toggle("curved", !!strength);
+      glass.style.filter = strength ? "url(#tube)" : "none";
+      pc.style.filter = "brightness(" + state.brightness + "%)";
+    }
+    prefs();
+    const art = [
+      '<circle fill="#ffca4b" cx="21" cy="11" r="8"/><path fill="#eefaff" d="M5 26a5 5 0 0 1 0-10 8 8 0 0 1 16-1 6 6 0 1 1 3 11Z"/><path stroke="#78bdec" d="M6 22h19"/>',
+      '<path fill="#cd593d" d="M5 4h22v25H5z"/><path fill="#ffefd0" d="M5 25h21v4H5zm7-16h12v7H12z"/><path d="M9 4v20M3 9h4M3 15h4M3 21h4"/>',
+      '<path fill="#ffe5ab" d="M2 7h28v19H2z"/><path fill="#fff5db" d="m2 26 14-13 14 13ZM2 7l14 12L30 7Z"/><path stroke="#ce5346" d="M5 10l11 8 11-8"/>',
+      '<path fill="#e69b35" d="M2 6h11l3 4h12v16H2Z"/><path fill="#ffe395" d="M2 26l4-13h25l-4 13Z"/><path stroke="white" d="M7 15h21"/>',
+      '<path fill="#b3d4a0" d="M2 8l9-4 10 4 9-4v21l-9 4-10-4-9 4Z"/><path stroke="#fff9dc" stroke-width="3" d="m4 20 7-7 10 7 7-9"/><path d="M11 4v21M21 8v21"/>',
+      '<path fill="#ffcf4d" d="M17 2 5 18h10l-3 12 15-17H17l6-11Z"/>',
+      '<path fill="#abc0d2" d="M2 9h7l3-4h8l3 4h7v18H2Z"/><path fill="#4a6382" d="M2 13h28v11H2z"/><circle cx="17" cy="18" r="8" fill="#ecf1f8"/><circle cx="17" cy="18" r="5" fill="#4083ae"/><path stroke="white" d="M14 18l3-3"/>',
+      '<path stroke="#ccc" d="M16 2v28M2 16h28M6 6l20 20M6 26 26 6"/><circle cx="16" cy="16" r="10" fill="#465673"/><path stroke="white" d="M10 15l4-4"/>',
+      '<path fill="#b6cadd" d="M3 4h26v19H3zM12 23h8v4h5v2H7v-2h5Z"/><path fill="#346692" d="M6 7h20v12H6z"/><path stroke="#9ceec7" d="M9 10l3 3-3 3m6 0h6"/>',
+      '<circle cx="16" cy="16" r="14" fill="#518fcd"/><path stroke="white" stroke-width="3" d="M11 12a5 5 0 1 1 7 4l-2 2v2m0 2v3"/>',
+      '<path fill="#d0dfed" d="M5 2h22v28H5z"/><path fill="#9cc393" d="M8 5h16v6H8z"/><path stroke-width="3" d="M9 16h3m3 0h3m3 0h3M9 21h3m3 0h3m3 0h3M9 26h3m3 0h3m3 0h3"/>',
+    ];
+    const ids = Object.keys(titles);
+    function icon(id, size = 20) {
+      return (
+        '<svg width="' +
+        size +
+        '" height="' +
+        size +
+        '" viewBox="0 0 32 32" stroke="#101c33" stroke-width="1.5" fill="none">' +
+        art[ids.indexOf(id)] +
+        "</svg>"
+      );
+    }
+    function tasks() {
+      $("#tasks").replaceChildren();
+      for (const [id, w] of windows) {
+        let b = document.createElement("button");
+        b.innerHTML = icon(id, 17) + (windows.size < 6 ? titles[id] : "");
+        b.title = titles[id];
+        b.className = w.classList.contains("active") ? "sel" : "";
+        b.onclick = () => (w.classList.contains("active") ? minimize(id) : launch(id));
+        $("#tasks").append(b);
+      }
+    }
+    function focusWin(w) {
+      for (let v of windows.values()) v.classList.toggle("active", v === w);
+      if (w) {
+        w.hidden = false;
+        w.layout();
+        w.style.zIndex = ++topZ;
+      }
+      if (topZ > 8000) {
+        topZ = 5;
+        [...windows.values()]
+          .sort((a, b) => a.style.zIndex - b.style.zIndex)
+          .forEach((v) => (v.style.zIndex = ++topZ));
+      }
+      tasks();
+    }
+    function previous() {
+      focusWin(
+        [...windows.values()].filter((w) => !w.hidden).sort((a, b) => b.style.zIndex - a.style.zIndex)[0],
+      );
+    }
+    function minimize(id) {
+      windows.get(id).hidden = true;
+      state.wins[id].min = true;
+      previous();
+      save();
+    }
+    function closeWin(id) {
+      windows.get(id).remove();
+      windows.delete(id);
+      delete state.wins[id];
+      previous();
+      save();
+    }
+    function launch(id, restore = false) {
+      if (!Object.hasOwn(titles, id)) return;
+      $("#menu").hidden = true;
+      if (windows.has(id)) {
+        state.wins[id].min = false;
+        focusWin(windows.get(id));
+        save();
+        return;
+      }
+      const w = document.createElement("section"),
+        width = { mines: 394, settings: 438, map: 610, files: 567, calc: 300 }[id] || 510;
+      const pos = (state.wins[id] ??= {
+        x: (800 - width) / 2 + 24 + (windows.size % 4) * 18,
+        y: 49 + (windows.size % 4) * 21,
+        min: false,
+      });
+      w.className = "win";
+      w.id = "win-" + id;
+      w.innerHTML =
+        '<div class="title">' +
+        icon(id) +
+        "<b>" +
+        titles[id] +
+        '</b><button aria-label="Свернуть">─</button><button aria-label="Развернуть">□</button><button aria-label="Закрыть">×</button></div><div class="content"></div>';
+      windows.set(id, w);
+      pc.append(w);
+      const [bar, body] = w.children,
+        [min, max, close] = bar.querySelectorAll("button");
+      function place() {
+        w.style.width = (pos.max ? 800 : width) + "px";
+        w.style.height = pos.max ? "561px" : "auto";
+        pos.x = Math.max(0, Math.min(800 - width, pos.x));
+        pos.y = Math.max(0, Math.min(561 - (pos.max ? 0 : w.offsetHeight), pos.y));
+        w.style.left = (pos.max ? 0 : pos.x) + "px";
+        w.style.top = (pos.max ? 0 : pos.y) + "px";
+        max.textContent = pos.max ? "❐" : "□";
+        max.ariaLabel = pos.max ? "Восстановить" : "Развернуть";
+      }
+      w.onpointerdown = () => focusWin(w);
+      min.onclick = () => minimize(id);
+      close.onclick = () => closeWin(id);
+      max.onclick = () => {
+        pos.max = !pos.max;
+        place();
+        save();
+      };
+      bar.ondblclick = (e) => {
+        if (!e.target.closest("button")) max.click();
+      };
+      bar.onpointerdown = (e) => {
+        if (pos.max || e.target.closest("button")) return;
+        bar.setPointerCapture(e.pointerId);
+        let [x, y] = flatPoint(e),
+          a = pos.x,
+          b = pos.y;
+        bar.onpointermove = (t) => {
+          const [tx, ty] = flatPoint(t);
+          pos.x = a + tx - x;
+          pos.y = b + ty - y;
+          place();
+        };
+        bar.onlostpointercapture = () => {
+          bar.onpointermove = null;
+          save();
+        };
+      };
+      w.layout = place;
+      apps[id](body);
+      place();
+      if (restore && pos.min) {
+        w.hidden = true;
+        tasks();
+      } else focusWin(w);
+      save();
+    }
+    function redraw(id) {
+      const w = windows.get(id);
+      if (w) {
+        apps[id](w.lastChild);
+        if (!w.hidden) w.layout();
+      }
+    }
+
+    function entry(kind, text) {
+      state.log.unshift({ kind, text, time: stamp() });
+      if (save()) notify("Запись добавлена в журнал");
+      redraw("journal");
+    }
+    function bind(body) {
+      for (const e of body.querySelectorAll("[name]")) {
+        e.value = state.draft[e.name] || "";
+        e.oninput = () => {
+          state.draft[e.name] = e.value;
+          save();
+        };
+      }
+    }
+    const apps = {
+      weather(b) {
+        let names = ["Температура, °C", "Давление, гПа", "Влажность, %", "Ветер, м/с", "Направление, °"],
+          limits = [
+            [-90, 55],
+            [700, 1100],
+            [0, 100],
+            [0, 125],
+            [0, 360],
+          ];
+        b.innerHTML =
+          "<h3>МЕТЕОСВОДКА  /  ПОСТ 12</h3><form>" +
+          names
+            .map(
+              (n, i) =>
+                "<label>" +
+                n +
+                '<input autocomplete="off" inputmode="decimal" required name="v' +
+                i +
+                '"></label>',
+            )
+            .join("") +
+          "<p class=muted>Введите показания приборов вручную.</p><button class=action>Записать в журнал</button></form>";
+        bind(b);
+        b.querySelector("form").onsubmit = (e) => {
+          e.preventDefault();
+          let rows = [];
+          for (let i = 0; i < 5; i++) {
+            let el = b.querySelector("[name=v" + i + "]"),
+              v = el.value.trim().replace(",", ".").replace("−", "-"),
+              [lo, hi] = limits[i];
+            if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(v) || +v < lo || +v > hi) {
+              notify(names[i] + " · " + lo + " … " + hi);
+              el.focus();
+              return;
+            }
+            rows.push(names[i] + ": " + v);
+          }
+          names.forEach((_, i) => delete state.draft["v" + i]);
+          entry("Сводка", rows.join("\n"));
+          redraw("weather");
+          launch("journal");
+        };
+      },
+      journal(b) {
+        b.innerHTML =
+          "<h3>ВАХТЕННЫЙ ЖУРНАЛ  /  " +
+          state.log.length +
+          '</h3><input type=search placeholder="Поиск по журналу" style="width:100%;margin-bottom:6px"><textarea name="note" rows=3 maxlength=1600 placeholder="Заметка дежурного"></textarea><div class=row><button class=action>Добавить</button><button>Выгрузить JSON</button></div><div class=list>' +
+          state.log
+            .map(
+              (r) =>
+                "<article><small>" +
+                esc(r.time) +
+                " / " +
+                esc(r.kind) +
+                "</small>\n" +
+                esc(r.text) +
+                "</article>",
+            )
+            .join("") +
+          "</div>";
+        bind(b);
+        const search = b.querySelector("input");
+        const articles = [...b.querySelectorAll("article")];
+        search.oninput = () =>
+          articles.forEach(
+            (a) => (a.hidden = !a.textContent.toLowerCase().includes(search.value.toLowerCase())),
+          );
+        articles.forEach((a, i) => {
+          const row = document.createElement("div");
+          row.className = "pair";
+          const record = state.log[i];
+          for (const name of ["В радиограмму", "В файл"]) {
+            const btn = document.createElement("button");
+            btn.textContent = name;
+            btn.onclick = () => {
+              if (name === "В файл") {
+                const drive = state.disk ? "A:" : "C:",
+                  dir = state.files[drive];
+                let n = state.log.length - i;
+                while (Object.hasOwn(dir, "ЗАПИСЬ" + n + ".TXT")) n++;
+                const file = "ЗАПИСЬ" + n + ".TXT";
+                dir[file] = record.time + " · " + record.kind + "\n" + record.text;
+                state.drive = drive;
+                if (save()) notify("Записано на " + drive + " / " + file);
+                redraw("files");
+              } else {
+                if (state.draft.radio) return notify("В радио уже есть черновик");
+                state.draft.radio = record.time + " · " + record.kind + "\n" + record.text;
+                save();
+                launch("mail");
+                redraw("mail");
+              }
+            };
+            row.append(btn);
+          }
+          a.append(row);
+        });
+        let [add, out] = b.querySelectorAll("button");
+        add.onclick = () => {
+          let note = b.querySelector("textarea").value.trim();
+          if (note) {
+            delete state.draft.note;
+            entry("Запись", note);
+          }
+        };
+        out.onclick = () => {
+          let text = JSON.stringify(state.log, null, 2);
+          if (game) {
+            state.files["C:"]["ЖУРНАЛ.JSON"] = text;
+            save();
+            redraw("files");
+            notify("C: / ЖУРНАЛ.JSON");
+            return;
+          }
+          let a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+          a.download = "Polus-log.json";
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+        };
+      },
+      files(b) {
+        let drive = state.drive === "A:" && state.disk ? "A:" : "C:",
+          dir = state.files[drive];
+        b.innerHTML =
+          "<div class=row><select><option>C:</option>" +
+          (state.disk ? "<option>A:</option>" : "") +
+          "</select><button id=disk>" +
+          (state.disk ? "Извлечь A:" : "Вставить дискету") +
+          '</button><button id=new>Новый</button></div><div class=list style="max-height:90px"></div><label>Имя<input name=filename maxlength=35 style="width:80%"></label><textarea rows=6 name=editor></textarea><div class=pair><button class=action id=write>Сохранить</button><button id=copy>Копия на ' +
+          (drive === "A:" ? "C:" : "A:") +
+          "</button><button id=delete>Удалить</button></div>";
+        bind(b);
+        let sel = b.querySelector("select"),
+          fn = b.querySelector("input"),
+          ed = b.querySelector("textarea");
+        sel.value = drive;
+        const set = (name = "", text = "") => {
+          fn.value = name;
+          ed.value = text;
+          fn.oninput();
+          ed.oninput();
+        };
+        for (let name of Object.keys(dir)) {
+          let el = document.createElement("button");
+          el.textContent = "▤  " + name;
+          el.onclick = () => set(name, dir[name]);
+          b.querySelector(".list").append(el);
+        }
+        function refresh() {
+          save();
+          tick();
+          redraw("files");
+        }
+        sel.onchange = () => {
+          state.drive = sel.value;
+          refresh();
+        };
+        b.querySelector("#disk").onclick = () => {
+          state.disk = !state.disk;
+          state.drive = state.disk ? "A:" : "C:";
+          refresh();
+        };
+        b.querySelector("#new").onclick = () => set();
+        function write(d) {
+          let name = fn.value.trim();
+          if (!name || /[\\/:*?"<>|]/.test(name) || Object.hasOwn(Object.prototype, name))
+            return notify("Укажите допустимое имя файла");
+          if (d === "A:" && !state.disk) return notify("Вставьте дискету");
+          if (Object.hasOwn(state.files[d], name) && state.files[d][name] !== ed.value) {
+            if (b.confirmWrite !== JSON.stringify([d, name, ed.value])) {
+              b.confirmWrite = JSON.stringify([d, name, ed.value]);
+              return notify("Нажмите ещё раз для перезаписи " + name);
+            }
+          }
+          b.confirmWrite = null;
+          state.files[d][name] = ed.value;
+          if (save()) notify("Записано на " + d);
+          redraw("files");
+        }
+        b.querySelector("#write").onclick = () => write(drive);
+        b.querySelector("#copy").onclick = () => write(drive === "A:" ? "C:" : "A:");
+        let del = b.querySelector("#delete");
+        del.onclick = () => {
+          let n = fn.value.trim();
+          if (!Object.hasOwn(dir, n)) return;
+          if (del.dataset.file !== n) {
+            del.textContent = "Точно?";
+            del.dataset.file = n;
+            return;
+          }
+          delete dir[n];
+          set();
+          refresh();
+        };
+      },
+      mail(b) {
+        const queue = (state.queue ??= []);
+        b.innerHTML =
+          "<h3>РАДИОГРАММЫ</h3><div class=pair><button>Входящие</button><button>На передачу (" +
+          queue.length +
+          ")</button><button>Переданные</button></div><div class=list></div><small>" +
+          (host.online && host.send ? "Канал открыт" : "Нет канала · сообщения останутся в очереди") +
+          '</small><textarea name="radio" maxlength="1800" rows="4" placeholder="Текст для диспетчера"></textarea><div class=row><button class=action>В очередь</button><button>Передать</button></div>';
+        bind(b);
+        let [inbox, outbox, sent, add, send] = b.querySelectorAll("button"),
+          list = b.querySelector(".list");
+        function tab(n) {
+          [inbox, outbox, sent].forEach((el, i) => el.classList.toggle("sel", i === n));
+          const rows = n === 1 ? queue : state.mail.filter((m) => Boolean(m.sent) === (n === 2));
+          list.innerHTML =
+            rows
+              .map((m) => "<article><small>" + esc(m.from) + "</small>\n" + esc(m.body) + "</article>")
+              .join("") || "<article>Нет радиограмм</article>";
+          if (n === 1)
+            list.querySelectorAll("article").forEach((a, i) => {
+              let btn = document.createElement("button");
+              btn.textContent = "Вернуть в черновик";
+              btn.onclick = () => {
+                if (host.busy) return notify("Идёт передача");
+                if (state.draft.radio) return notify("Сначала освободите черновик");
+                state.draft.radio = queue.splice(i, 1)[0].body;
+                save();
+                redraw("mail");
+              };
+              a.append(btn);
+            });
+          b.parentNode.layout();
+        }
+        inbox.onclick = () => tab(0);
+        outbox.onclick = () => tab(1);
+        sent.onclick = () => tab(2);
+        add.onclick = () => {
+          const text = b.querySelector("textarea").value.trim();
+          if (!text) return notify("Введите текст радиограммы");
+          queue.push({ from: "Диспетчеру · " + stamp(), body: text });
+          delete state.draft.radio;
+          save();
+          redraw("mail");
+          outgoing();
+        };
+        send.onclick = async () => {
+          if (!queue.length) return notify("Очередь пуста");
+          if (!host.online || !host.send) return notify("Канал недоступен. Очередь сохранена");
+          if (host.busy) return;
+          host.busy = true;
+          const item = queue[0];
+          try {
+            if ((await host.send(item.body)) !== true) throw Error();
+            if (queue.includes(item)) {
+              queue.splice(queue.indexOf(item), 1);
+              state.mail.unshift({ ...item, sent: true });
+              save();
+              redraw("mail");
+              notify("Передача подтверждена");
+            }
+          } catch {
+            notify("Нет подтверждения передачи");
+          } finally {
+            host.busy = false;
+          }
+        };
+        tab(0);
+      },
+      energy(b) {
+        const e = host.energy;
+        b.innerHTML =
+          "<h3>ЭЛЕКТРОСНАБЖЕНИЕ</h3><p>Питание АРМ · " +
+          (host.externalPower ? "включено" : "отключено") +
+          "</p>" +
+          (e
+            ? "<div class=readings>" +
+              ["Напряжение", "Частота", "Нагрузка", "Запас топлива"]
+                .map(
+                  (name, i) =>
+                    "<div class=row>" +
+                    name +
+                    "<b>" +
+                    e[i] +
+                    " " +
+                    ["В", "Гц", "%", "%"][i] +
+                    '</b><meter value="' +
+                    e[i] +
+                    '" max="' +
+                    [300, 65, 100, 100][i] +
+                    '"></meter></div>',
+                )
+                .join("") +
+              "</div><button>Записать в журнал</button>"
+            : "<p>Телеметрия дизельной недоступна. Снимите показания на щите и внесите их в журнал вручную.</p><button>Открыть журнал</button>");
+        b.querySelector("button").onclick = () =>
+          e
+            ? entry(
+                "Дизельная",
+                [...b.querySelectorAll(".readings .row")]
+                  .map((r) => r.firstChild.data + " " + r.querySelector("b").textContent)
+                  .join("\n"),
+              )
+            : launch("journal");
+      },
+      calc(b) {
+        b.innerHTML = "<div id=display></div><div class=keys></div>";
+        let value = "0",
+          base = null,
+          op = "",
+          fresh = false;
+        function press(k) {
+          if (k === "С" || value === "Ошибка") {
+            base = null;
+            op = "";
+            value = "0";
+            fresh = false;
+          } else if (/[0-9.]/.test(k)) {
+            if (fresh) {
+              value = "0";
+              fresh = false;
+            }
+            if (value.length < 14 && !(k === "." && value.includes(".")))
+              value = value === "0" && k !== "." ? k : value + k;
+          } else if (k === "←") value = value.slice(0, -1) || "0";
+          else if (k === "±") value = String(-Number(value));
+          else {
+            let n = Number(value);
+            if (op && !fresh) {
+              let result = { "+": base + n, "−": base - n, "×": base * n, "÷": base / n }[op];
+              value = Number.isFinite(result) ? String(+result.toPrecision(11)) : "Ошибка";
+            }
+            base = Number(value);
+            op = k === "=" ? "" : k;
+            fresh = true;
+          }
+          b.querySelector("#display").textContent = value.replace(".", ",");
+        }
+        for (let k of "С←±÷789×456−123+0.=") {
+          let el = document.createElement("button");
+          el.textContent = k === "." ? "," : k;
+          el.onclick = () => press(k);
+          if (k === "0") el.style.gridColumn = "span 2";
+          b.querySelector(".keys").append(el);
+        }
+        press("С");
+      },
+
+      map(b) {
+        let rooms = [
+          "Прачечная",
+          "Пост",
+          "Кабинет",
+          "Радиорубка",
+          "Коридор → Тамбур",
+          "Дизельная",
+          "Столовая",
+          "Отдых",
+          "Спальня",
+        ];
+        b.innerHTML =
+          "<h3>СЕВЕРНАЯ-12   /   ПЛАН СТАНЦИИ</h3><div class=map>" +
+          rooms
+            .map(
+              (s, i) =>
+                '<button class="' + (i === 4 ? "hall" : i === 1 ? "here" : "") + '">' + s + "</button>",
+            )
+            .join("") +
+          "</div><p>АРМ 01 — пункт наблюдения</p>";
+        b.querySelectorAll("button").forEach(
+          (el, i) =>
+            (el.onclick = () =>
+              (b.querySelector("p").textContent = [
+                "Душевая, раковина и стиральные машины",
+                "Пункт наблюдения · АРМ 01",
+                "Кабинет начальника станции",
+                "Связь с диспетчером",
+                "Главный вход и снаряжение",
+                "Электроснабжение станции",
+                "Кухня и обеденный зал",
+                "Комната отдыха",
+                "Жилое помещение",
+              ][i])),
+        );
+      },
+
+      photos(b) {
+        b.innerHTML = "<h3>ФОТОАРХИВ</h3><div class=list></div><div id=pic></div>";
+        let l = b.querySelector(".list");
+        if (!state.photos.length) l.textContent = "Снимков пока нет.";
+        state.photos.forEach((p, i) => {
+          let btn = document.createElement("button");
+          btn.textContent = p.name;
+          btn.onclick = () => {
+            let img = new Image();
+            img.style = "max-width:100%;max-height:205px";
+            img.src = p.url;
+            b.querySelector("#pic").replaceChildren(img);
+          };
+          l.append(btn);
+        });
+        if (game) {
+          let info = document.createElement("p");
+          info.textContent = "Снимок в игре — /polus photo";
+          b.append(info);
+        } else {
+          let f = document.createElement("input");
+          f.type = "file";
+          f.accept = "image/png,image/jpeg,image/webp";
+          f.style = "margin:10px 0;width:100%";
+          b.append(f);
+          f.onchange = async () => {
+            if (!f.files.length) return;
+            try {
+              const file = f.files[0],
+                bmp = await createImageBitmap(file),
+                c = document.createElement("canvas"),
+                s = Math.min(1, 640 / bmp.width, 480 / bmp.height);
+              c.width = bmp.width * s;
+              c.height = bmp.height * s;
+              c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+              bmp.close();
+              photo(file.name, c.toDataURL("image/jpeg", 0.8));
+            } catch {
+              notify("Файл не читается");
+            }
+          };
+        }
+        if (state.photos.length) {
+          let selected = state.photos.length - 1;
+          const buttons = [...l.querySelectorAll("button")];
+          const remove = document.createElement("button");
+          remove.textContent = "Удалить выбранный";
+          buttons.forEach((el, i) =>
+            el.addEventListener("click", () => {
+              selected = i;
+              buttons.forEach((o) => o.classList.toggle("sel", o === el));
+              remove.textContent = "Удалить выбранный";
+              b.parentNode.layout();
+            }),
+          );
+          remove.onclick = () => {
+            if (remove.textContent !== "Подтвердить") {
+              remove.textContent = "Подтвердить";
+              return;
+            }
+            state.photos.splice(selected, 1);
+            save();
+            redraw("photos");
+          };
+          b.append(remove);
+          buttons[selected].click();
+        }
+      },
+      mines(b) {
+        let m = (state.mine ??= { mines: [], open: [], flags: [], end: "" });
+        b.innerHTML =
+          "<div class=row><button id=reset>Заново</button><button id=flag>⚑ Метка</button><b id=count></b></div><div class=grid></div><small>10 мин · ПКМ или режим метки</small>";
+        let g = b.querySelector(".grid"),
+          mark = false;
+        const near = (i) =>
+          Array.from({ length: 81 }, (_, k) => k).filter(
+            (k) =>
+              k !== i &&
+              Math.abs((k % 9) - (i % 9)) <= 1 &&
+              Math.abs(Math.floor(k / 9) - Math.floor(i / 9)) <= 1,
+          );
+        const count = (i) => near(i).filter((k) => m.mines.includes(k)).length;
+        function draw() {
+          b.querySelector("#count").textContent = m.end || "Мин: " + (10 - m.flags.length);
+          [...g.children].forEach((el, i) => {
+            el.className = m.open.includes(i) ? "dug" : "";
+            el.textContent =
+              m.end && m.mines.includes(i)
+                ? "✹"
+                : m.flags.includes(i)
+                  ? "⚑"
+                  : m.open.includes(i)
+                    ? count(i) || ""
+                    : "";
+          });
+          save();
+        }
+        function hit(i, flag) {
+          if (m.end || m.open.includes(i)) return;
+          if (flag) {
+            if (m.flags.includes(i)) m.flags = m.flags.filter((k) => k !== i);
+            else if (m.flags.length < 10) m.flags.push(i);
+            draw();
+            return;
+          }
+          if (m.flags.includes(i)) return;
+          while (m.mines.length < 10) {
+            let k = Math.floor(Math.random() * 81);
+            if (k !== i && !near(i).includes(k) && !m.mines.includes(k)) m.mines.push(k);
+          }
+          if (m.mines.includes(i)) m.end = "Подрыв";
+          else {
+            let q = [i];
+            while (q.length) {
+              let k = q.pop();
+              if (m.open.includes(k) || m.flags.includes(k)) continue;
+              m.open.push(k);
+              if (!count(k)) q.push(...near(k));
+            }
+            if (m.open.length === 71) m.end = "Победа";
+          }
+          draw();
+        }
+        for (let i = 0; i < 81; i++) {
+          let el = document.createElement("button");
+          el.onclick = () => hit(i, mark);
+          el.oncontextmenu = (e) => {
+            e.preventDefault();
+            hit(i, true);
+          };
+          g.append(el);
+        }
+        b.querySelector("#reset").onclick = () => {
+          delete state.mine;
+          redraw("mines");
+        };
+        b.querySelector("#flag").onclick = (e) => {
+          mark = !mark;
+          e.target.classList.toggle("sel", mark);
+        };
+        draw();
+      },
+      settings(b) {
+        b.innerHTML =
+          '<h3>ЭКРАН И ПИТАНИЕ</h3><label>Яркость<input type=range min=50 max=125 value="' +
+          state.brightness +
+          '"></label><label>Выпуклость ЭЛТ <output>' +
+          state.curve +
+          '%</output><input type=range min=0 max=100 step=5 value="' +
+          state.curve +
+          '"></label><label>Развёртка ЭЛТ<input type=checkbox ' +
+          (state.crt ? "checked" : "") +
+          "></label><p class=muted>ПОЛЮС-90 · 3.1 / АРМ 01<br>Состояние сохраняется локально.</p><button>Выключить АРМ</button>";
+        let [br, curve, crt] = b.querySelectorAll("input");
+        curve.oninput = () => {
+          state.curve = +curve.value;
+          b.querySelector("output").textContent = state.curve + "%";
+          prefs();
+          save();
+        };
+        br.oninput = () => {
+          state.brightness = +br.value;
+          prefs();
+          save();
+        };
+        crt.onchange = () => {
+          state.crt = crt.checked;
+          prefs();
+          save();
+        };
+        b.querySelector("button").onclick = () => power(false);
+      },
+      help(b) {
+        b.innerHTML =
+          "<h3>ПОЛЮС-90 / ПАМЯТКА ДЕЖУРНОГО</h3><p><b>F1–F5</b> · Метео, журнал, радио, файлы и план станции. Двойной щелчок по заголовку разворачивает окно.</p><p><b>Сводка.</b> Внесите показания в «Метео». В журнале выберите «В радиограмму», затем «В очередь». Передача требует подтверждения от игры.</p><p><b>Архив.</b> Вставьте дискету в «Файлах». Кнопка «В файл» в журнале сохранит запись на A:, без дискеты — на C:. Ctrl+S сохраняет открытый документ.</p><p><b>Экран.</b> Яркость, выпуклость экрана, фильтр ЭЛТ и выключение находятся в «Системе».</p>";
+      },
+    };
+    function photo(name, url) {
+      if (!/^data:image\/(png|jpeg|webp);base64,/.test(url)) return;
+      if (state.photos.map((p) => p.url.length).reduce((a, b) => a + b, 0) + url.length > 3100000)
+        return notify("Фотоархив заполнен");
+      state.photos.push({ name, url });
+      if (!save()) state.photos.pop();
+      redraw("photos");
+    }
+    function outgoing() {
+      windows.get("mail")?.querySelectorAll(".pair button")[1].click();
+    }
+    function power(v) {
+      host.power = v;
+      const off = $("#off");
+      off.hidden = v && host.externalPower;
+      off.innerHTML = host.externalPower ? "<button>Включить ПОЛЮС-90</button>" : "";
+      if (off.firstChild) off.firstChild.onclick = () => power(true);
+      if (!off.hidden) {
+        document.activeElement?.blur();
+        persist();
+      }
+      for (const node of pc.children) if (node !== off) node.inert = !off.hidden;
+    }
+    let pending = [];
+    function update(data) {
+      if (data.power !== undefined && host.externalPower !== data.power) {
+        host.externalPower = !!data.power;
+        power(host.power);
+      }
+      if (data.time) {
+        host.time = data.time;
+        host.day = data.day;
+      }
+      if (!ready) {
+        if (data.message || data.photo || data.disk !== undefined || "energy" in data || "online" in data)
+          pending.push(data);
+        return;
+      }
+      if ("energy" in data) {
+        host.energy =
+          Array.isArray(data.energy) && data.energy.length === 4 && data.energy.every(Number.isFinite)
+            ? data.energy
+            : null;
+        redraw("energy");
+      }
+      if ("online" in data || "send" in data) {
+        if ("online" in data) host.online = !!data.online;
+        if ("send" in data) host.send = typeof data.send === "function" ? data.send : null;
+        redraw("mail");
+      }
+      if (data.message) {
+        state.mail.unshift({ from: String(data.message.from), body: String(data.message.body) });
+        save();
+        redraw("mail");
+        notify("Входящая радиограмма");
+      }
+      if (data.photo) photo(data.photo.name, data.photo.url);
+      if (data.disk !== undefined && state.disk !== data.disk) {
+        state.disk = data.disk;
+        redraw("files");
+        save();
+      }
+      tick();
+    }
+    window.Polus = { update, open: launch, flush: persist };
+    ids.forEach((id, i) => {
+      let btn = document.createElement("button");
+      btn.innerHTML = icon(id, 44) + "<span>" + titles[id] + "</span>";
+      btn.onclick = () => launch(id);
+      if (i < 9) $("#icons").append(btn);
+      let m = document.createElement("button");
+      m.innerHTML = icon(id) + titles[id] + (i < 5 ? "<kbd>F" + (i + 1) + "</kbd>" : "");
+      m.onclick = btn.onclick;
+      $("#menu").append(m);
+    });
+    $("#start").onclick = () => ($("#menu").hidden = !$("#menu").hidden);
+    pc.addEventListener("pointerdown", (e) => {
+      if (!e.target.closest("#menu,#start")) $("#menu").hidden = true;
+    });
+    onkeydown = (e) => {
+      if (!$("#off").hidden || !ready) return;
+      if (/^F[1-5]$/.test(e.key)) {
+        e.preventDefault();
+        launch(ids[+e.key[1] - 1]);
+      }
+      const w = $(".win.active");
+      if (e.key === "Escape") {
+        if (!$("#menu").hidden) $("#menu").hidden = true;
+        else if (w) minimize(w.id.slice(4));
+      }
+      if (w && e.ctrlKey && e.code === "KeyS") {
+        e.preventDefault();
+        w.querySelector("#write,form button")?.click();
+      }
+    };
+    function restore(raw) {
+      if (raw) {
+        try {
+          const data = JSON.parse(raw);
+          if (!data.wins || !Array.isArray(data.log)) throw Error();
+          Object.assign(state, data);
+        } catch {
+          worldDisk = false;
+          notify("Диск повреждён. Исходный файл защищён от записи");
+        }
+      }
+      if (!state.queue) {
+        state.queue = state.mail.filter((m) => m.from.startsWith("Исходящие"));
+        state.mail = state.mail.filter((m) => !m.from.startsWith("Исходящие"));
+      }
+      for (const i of Object.keys(state.wins)) launch(i, true);
+      prefs();
+      tick();
+      ready = true;
+      pc.inert = false;
+      pending.forEach(update);
+      pending = [];
+      if (!host.externalPower) power(host.power);
+    }
+    if (game && typeof window.polusQuery === "function") {
+      pc.inert = true;
+      const fallback = () => {
+        if (!ready) {
+          restore();
+          notify("Нет доступа к диску мира. Используется локальная копия");
+        }
+      };
+      const timer = setTimeout(fallback, 3500);
+      window.polusQuery({
+        request: "read",
+        onSuccess: (data) => {
+          clearTimeout(timer);
+          if (!ready) {
+            worldDisk = true;
+            restore(data);
+          }
+        },
+        onFailure: fallback,
+      });
+    } else restore();
+;(()=>{
+ const docs={"shift": {"room": "Вахта", "title": "Порядок смены", "pages": ["Прибыв на станцию, доложи диспетчеру. Проверь генератор, отопление и остаток топлива. Найди планшет и сверь часы в наблюдательной.", "На каждый срок наблюдений заводи новый лист. За сутки передай три сводки. Перед сдачей смены проверь исходящие радиограммы."]}, "radio_order": {"room": "Вахта", "title": "Связь с диспетчером", "pages": ["Выйди на связь по прибытии и после входа в здание. Назови станцию и дождись ответа Виктора Павловича. Если сообщение принято с помехами, попроси повторить последнюю группу цифр."]}, "power": {"room": "Вахта", "title": "Приём хозяйства", "pages": ["В генераторной проверь местный пульт, затем расходный бак. Осмотри отопление. Отдельно запиши неполадки и передай диспетчеру. Не переноси вчерашние данные в сегодняшний лист."]}, "field": {"room": "Вахта", "title": "Перед обходом", "pages": ["Проверь время и возьми пустой бланк. На площадке открой створку будки. Считай температуру на уровне столбика, запиши знак и десятые доли. Закрой створку. Сними показания всех трёх снегомерных реек."]}, "storm": {"room": "Вахта", "title": "При плохой видимости", "pages": ["Укажи в заметках последний различимый ориентир и время. Если дальняя точка недоступна, сообщи об этом по рации. Не ставь ноль вместо пропущенного наблюдения."]}, "close": {"room": "Вахта", "title": "Сдача дежурства", "pages": ["Открой журнал на компьютере. Сверь сроки утренней, дневной и вечерней записей. Загляни в исходящие. Радиограмма в очереди ещё не принята диспетчером."]}, "handover": {"room": "Вахта", "title": "Журнал приёма смены", "pages": ["Передано зимовщику — комплект ключей, рация, полевой планшет. Запасные бланки в наблюдательной, внизу под картой. Приём имущества доложить по связи."]}, "console": {"room": "Наблюдательная", "title": "Пульт • давление и влажность", "pages": ["Найди шкалу «ДАВЛЕНИЕ». Смотри на неё прямо. Раздели разность соседних подписанных отметок на число промежутков. Сними показание по концу стрелки в гПа.", "На шкале «ВЛАЖН.» считай относительную влажность в процентах. Для сводки нужны оба показания. Если стрелка между делениями, проверь шкалу ещё раз."]}, "wind": {"room": "Наблюдательная", "title": "Пульт • ветер", "pages": ["Шкала «ВЕТЕР» показывает, откуда дует ветер. В бланк впиши угол в градусах. Север — 0 или 360, восток — 90, юг — 180, запад — 270.", "Соседняя шкала «СКОРОСТЬ» даёт метры в секунду. Не путай её со шкалой направления. Перед записью дождись устойчивого показания."]}, "barograph": {"room": "Наблюдательная", "title": "Барограф • чтение ленты", "pages": ["Найди отметку времени на диаграмме давления. Веди взгляд по вертикали до линии пера, затем по горизонтали к шкале. Укажи в заметках, растёт давление или падает. Текущее значение сверь на пульте."]}, "thermograph": {"room": "Наблюдательная", "title": "Термограф • ход температуры", "pages": ["Проверь подпись диаграммы и дату установки. Найди последнюю непрерывную линию. Разрыв линии означает пропуск. Для текущей сводки сними температуру в метеобудке."]}, "timing": {"room": "Наблюдательная", "title": "Проверка самописца", "pages": ["Сравни метку у пера с часами смены. Если диаграмма отстаёт, запиши разницу в минутах. Не исправляй время старых наблюдений. При остановке барабана сообщи дежурному."]}, "log": {"room": "Наблюдательная", "title": "Полевой журнал", "pages": ["На одном листе собирай данные одного срока. Время ставь по часам станции. Если ошибся, зачеркни число одной чертой и запиши новое рядом. Старое должно оставаться читаемым."]}, "form": {"room": "Наблюдательная", "title": "Образец заполнения", "pages": ["Впиши дату и время. Температуру укажи со знаком, давление в гПа, влажность в процентах. Скорость ветра — в м/с, направление — в градусах.", "Снег записывай по каждой рейке отдельно, в сантиметрах. Видимость, облачность, осадки и особые явления укажи по факту наблюдения. Пустая графа не равна нулю."]}, "board": {"room": "Метеоплощадка", "title": "Полевой планшет", "pages": ["Открой новый лист перед обходом. Заполни его вручную. Кнопка исправления сохранит прежнюю запись зачёркнутой. Листы остаются в порядке заполнения."]}, "morning": {"room": "Наблюдательная", "title": "Утренний срок", "pages": ["Сверь дату. Открой новый бланк. Вынеси на площадку планшет, сними температуру и глубину снега. В наблюдательной дополни лист показаниями пульта. Передай утреннюю сводку до полудня."]}, "noon": {"room": "Наблюдательная", "title": "Дневной срок", "pages": ["Для дневной сводки после полудня возьми отдельный лист. Сравни направление ветра с утренним. Если оно изменилось, добавь время поворота в примечание. Передай сводку до 18 часов."]}, "night": {"room": "Наблюдательная", "title": "Вечерний срок", "pages": ["После 18 часов повтори обход. На «Полюсе» открой планшет и выбери вечерний лист. Перепиши данные в сводку и занеси её в журнал. Перед уходом проверь передачу."]}, "climate": {"room": "Наблюдательная", "title": "Архив наблюдений", "pages": ["Подшивки хранят по срокам и датам. Для сравнения бери один и тот же срок за разные дни. Личные записи текущей смены хранятся в планшете."]}, "ice": {"room": "Наблюдательная", "title": "Карта ледовой обстановки", "pages": ["Ледовый пост находится к югу от станции. Отдельно отмечай промер глубины и толщину льда. Старая скважина у полевого лагеря в действующую серию наблюдений не входит."]}, "radio": {"room": "Радиорубка", "title": "Вахтенный журнал связи", "pages": ["Укажи время вызова и позывной. При передаче сводки повтори срок наблюдения. Запиши подтверждение приёма отдельно. Если подтверждения нет, оставь запись открытой."]}, "archive": {"room": "Радиорубка", "title": "Принятые радиограммы", "pages": ["Первый экземпляр подшивай по времени приёма. При повторном запросе назови время исходной передачи. Не меняй цифры в уже принятом сообщении."]}, "directory": {"room": "Радиорубка", "title": "Полюс-90 • передача сводки", "pages": ["Открой «Планшет». Выбери лист и нажми «Составить сводку». Перепиши показания из левой колонки в правую. Сверь единицы, дату и срок. Нажми «В журнал».", "В журнале выбери «В радиограмму». Проверь черновик, затем выбери «В очередь». Если связь отсутствует, сохрани копию через «В файл». Реальную доставку подтверждает диспетчер."]}, "message": {"room": "Радиорубка", "title": "Бланк радиограммы", "pages": ["Указывай станцию, дату и время наблюдения, затем температуру, давление, влажность, скорость и направление ветра. Особые явления передавай в конце. Перед отправкой прочти текст целиком."]}, "phone": {"room": "Радиорубка", "title": "Резервная связь", "pages": ["При отсутствии ответа проверь время последней принятой радиограммы. Передай по резервному каналу позывной «Северная-12» и время вызова. Запиши, кто ответил."]}, "backup": {"room": "Радиорубка", "title": "Повторная передача", "pages": ["Если предыдущую сводку не подтвердили, сохрани исходный срок и пометь сообщение как повторное. Новый срок оформи отдельной радиограммой."]}, "teletype": {"room": "Радиорубка", "title": "Лента телетайпа", "pages": ["Прочитай последнюю полную строку. Сверь позывной и время. Обрывок без окончания не подшивай как принятое сообщение. Запроси повтор с последней разборчивой группы."]}, "generator": {"room": "Генераторная", "title": "ДГ-1 и ДГ-2 • местный пульт", "pages": ["Уточни номер работающего агрегата. На его пульте найди вольтметр «В» и амперметр «А». Запиши напряжение и ток в разные строки заметок. Сравни с журналом предыдущей смены.", "Осмотри индикаторы и проверь отопление. При аварийной индикации назови диспетчеру номер агрегата и показания. Переключения в обычный обход не входят."]}, "fuel": {"room": "Генераторная", "title": "Учёт топлива", "pages": ["На расходном баке считай остаток в литрах. Стрелка давления на коллекторе показывает другую величину. Запиши время и литры в заметки. Если уровень резко упал, передай оба замера диспетчеру."]}, "engine": {"room": "Генераторная", "title": "Журнал обслуживания", "pages": ["Строка дежурного — время, номер ДГ, напряжение, ток, остаток в баке и состояние отопления. В замечаниях укажи, какой индикатор горит и когда это заметил."]}, "bench": {"room": "Мастерская", "title": "Слесарный верстак", "pages": ["Сверь обозначение узла с заявкой. Разложи детали на поддоне в порядке снятия. Перед сдачей посчитай крепёж и отметь недостающее в журнале. Незаконченный узел оставь с биркой."]}, "lathe": {"room": "Мастерская", "title": "Токарный станок • карта задания", "pages": ["Найди номер детали и требуемый размер в наряде. Сверь заготовку и инструмент. Пока наряд не выдан, станок остаётся выключенным. Результат проверки внеси в журнал мастерской."]}, "drill": {"room": "Мастерская", "title": "Сверлильный пост • осмотр", "pages": ["Проверь табличку станка и наличие оснастки по ведомости. При отсутствии защитного экрана отметь неисправность. Разрешение на работу выдаёт механик."]}, "repair": {"room": "Мастерская", "title": "Дизель • незаконченная переборка", "pages": ["Комплект деталей хранится у верстака. Не смешивай крепёж двух дизелей. На бирке укажи номер узла и причину остановки работ. Недостающее передай по связи."]}, "service": {"room": "Мастерская", "title": "Журнал мастерской", "pages": ["При сдаче укажи узел, выполненную работу и остаток запасных частей. Неисправное оборудование выдели отдельной строкой. На стенде три карты заданий."]}, "chief": {"room": "Кабинет", "title": "Распоряжение начальника", "pages": ["Сводки передавать трижды за сутки. Отсутствие наблюдений объяснять в примечаниях. При смене дежурного передавать журнал и перечень незавершённых работ."]}, "dossier": {"room": "Кабинет", "title": "Дело полевой партии", "pages": ["Архивная опись. Палатки, нивелир, радиоприёмник, полевой журнал. Последняя отметка партии относится к озёрной стоянке. От балка дорога идёт вдоль вех."]}, "lake": {"room": "Ледовый пост", "title": "Журнал промеров", "pages": ["Запиши номер точки и время. Глубину по лебёдке указывай в метрах. Толщину льда перепиши отдельно с единицами прибора. Точки разных выездов не объединяй."]}, "survey": {"room": "Экспедиция", "title": "Журнал нивелирования", "pages": ["Отсчёты записывали попарно. У каждой пары указан номер геодезической точки. Последние страницы отсырели, видна только отметка старой линии."]}, "notes": {"room": "Экспедиция", "title": "Записи из балка", "pages": ["К озеру идти вдоль вех. Последнюю переставили ближе к лагерю. Красный флажок на стойке с берега виден хуже, чем от палаток."]}, "diary": {"room": "Экспедиция", "title": "Полевой дневник • 14 февраля 1986", "pages": ["Утром отнесли рейку к старой скважине. После обеда забрали инструмент. Журнал оставил на столе под радиоприёмником."]}, "letter": {"room": "Спальня", "title": "Письмо из дома", "pages": ["Андрей, посылку отправили в пятницу. Носки в боковом кармане, под газетой. Напиши хоть пару строк, как добрался. У нас уже капает с крыш."]}, "news": {"room": "Комната отдыха", "title": "Районная газета", "pages": ["Почта на зимнике. Очередная машина доставила на дальние посты письма и запасные части. Обратным рейсом заберут накопившуюся корреспонденцию."]}, "mag1": {"room": "Комната отдыха", "title": "Радиолюбитель • заметка", "pages": ["Старый приёмник из красного уголка снова в строю. Ручку настройки механик выточил из обрезка капрона. Получилось даже удобнее заводской."]}, "mag2": {"room": "Комната отдыха", "title": "Путевые заметки", "pages": ["Отсюда озеро кажется ровной белой поляной. Только у берега ветер расчистил лёд, и под ним видны цепочки пузырьков."]}, "mag3": {"room": "Комната отдыха", "title": "На полях журнала", "pages": ["Кто взял шахматы, верните в комнату отдыха. Второй комплект без двух пешек, а играть гайками Степаныч больше не согласен."]}}, el=document.createElement('dialog');el.id='reader';document.body.append(el)
+ const fields=['Дата','Время','Воздух, °C','Давление, гПа','Влажность, %','Ветер, м/с','Откуда, °','Рейка 1, см','Рейка 2, см','Рейка 3, см','Видимость, м','Облачность, баллы','Осадки','Заметки']
+ const limits=[,,[-90,55],[700,1100],[0,100],[0,125],[0,360],[0,200],[0,200],[0,200],[0,200000],[0,10]]
+ let page=0,zoom=1,active='',mode='',outside=false,slot=0
+ const get=s=>el.querySelector(s)
+ const node=(p,t,value,css)=>{let n=document.createElement(t);if(value!=null)n.textContent=value;if(css)n.className=css;p.append(n);return n}
+ const btn=(p,t,act,off=false)=>{let b=node(p,'button',t);b.type='button';b.disabled=off;b.onclick=act;return b}
+ const empty=()=>({values:{},strikes:{},draft:{}})
+ function write(){let ok=save();get('.signal').textContent=ok?'Записано':'Ошибка записи';return ok}
+ function hide(){el.close();el.classList.remove('outdoor');if(outside)document.activeElement?.blur()}
+ function frame(name){
+  el.replaceChildren()
+  let h=node(el,'div',null,'rhead')
+  if(!outside)btn(h,'Документы',()=>library())
+  if(outside&&mode!=='read'&&active)btn(h,'К листу',()=>read(active,page))
+  btn(h,'Планшет',()=>pad())
+  node(h,'span',name,'name');node(h,'small','','signal')
+  if(!outside)btn(h,'На стол',hide)
+  else node(h,'small','Esc · убрать')
+  return node(el,'div',null,'rbody')
+ }
+ function library(filter=''){
+  mode='library';let body=frame('СЕВЕРНАЯ-12   /   КАРТОТЕКА')
+  let input=node(body,'input');input.placeholder='Поиск по названию или месту';input.value=filter
+  let list=node(body,'div',null,'registry')
+  function render(){
+   list.replaceChildren();let area=''
+   for(let [k,d] of Object.entries(docs)){
+    if(!(d.room+' '+d.title).toLowerCase().includes(input.value.toLowerCase()))continue
+    if(area!==d.room){area=d.room;node(list,'h3',area)}
+    btn(list,(state.seen44[k]?'✓  ':'')+d.title,()=>read(k,0))
+   }
+  }
+  input.oninput=render;render()
+ }
+ function read(k,i){
+  if(k==='board')return pad()
+  active=k;page=i;mode='read';let d=docs[k],body=frame(d.room)
+  let bar=node(body,'div',null,'rbar')
+  if(['mag1','mag2','mag3'].includes(k))for(let j of [1,2,3])btn(bar,'№ '+j,()=>read('mag'+j,0),k==='mag'+j)
+  if(['log','form'].includes(k))btn(bar,k==='log'?'Бланк':'Журнал',()=>read(k==='log'?'form':'log',0))
+  btn(bar,'‹',()=>read(k,i-1),!i);node(bar,'b',(i+1)+' / '+d.pages.length);btn(bar,'›',()=>read(k,i+1),i+1===d.pages.length)
+  btn(bar,'−',()=>{zoom-=.2;read(k,i)},zoom<=.81);btn(bar,'+',()=>{zoom+=.2;read(k,i)},zoom>=1.99)
+  let area=node(body,'div',null,'scroll'),paper=node(area,'article',null,'leaf')
+  paper.style.fontSize=19*zoom+'px';node(paper,'small','ГИДРОМЕТСЛУЖБА     /     СЕВЕРНАЯ-12')
+  node(paper,'h2',d.title);node(paper,'p',d.pages[i]);node(paper,'small',d.room+'   •   Лист '+(i+1))
+  state.seen44[k]=true;save()
+ }
+ function pad(report=false){
+  mode=report?'report':'pad';let body=frame(report?'ПОЛЮС-90 / СВОДКА':'ПОЛЕВОЙ БЛАНК')
+  let pages=state.pads44;slot=Math.max(0,Math.min(pages.length-1,slot));let p=pages[slot]
+  let bar=node(body,'div',null,'rbar')
+  const go=n=>{slot=n;state.current44=slot;write();pad()}
+  btn(bar,'‹',()=>go(slot-1),slot===0);node(bar,'b','Лист '+(slot+1)+' / '+pages.length);btn(bar,'›',()=>go(slot+1),slot+1===pages.length)
+  btn(bar,'+ Лист',()=>{pages.push(empty());go(pages.length-1)},!Object.values(p.values).some(Boolean))
+  if(!outside)btn(bar,report?'К записям':'Составить сводку',()=>pad(!report))
+  if(report)btn(bar,'В журнал',()=>submit())
+  let scroll=node(body,'div',null,'scroll'),form=node(scroll,'div',null,'rform '+(report?'compare':''))
+  node(form,'b','Показатель');node(form,'b','Карандаш');if(report)node(form,'b','Ввод на ПК')
+  const inputs=[]
+  fields.forEach((f,i)=>{
+   node(form,'label',f).htmlFor='paper'+i
+   let cell=node(form,'div',null,'pencell')
+   for(const v of p.strikes[i]||[])node(cell,'s',v)
+   if(report){node(cell,'span',p.values[i]||'—');cell=node(form,'div',null,'pencell')}
+   let data=report?p.draft:p.values
+   let a=node(cell,i===13?'textarea':'input');a.id='paper'+i;a.maxLength=i===13?1800:64;a.value=data[i]||'';inputs.push(a)
+   a.oninput=()=>{data[i]=a.value;write();if(!report)bar.querySelectorAll('button')[2].disabled=!Object.values(p.values).some(Boolean)}
+   if(!report)btn(cell,'✕',()=>{if(!a.value.trim())return;(p.strikes[i]??=[]).push(a.value);data[i]='';write();let y=scroll.scrollTop;pad();get('.scroll').scrollTop=y;get('#paper'+i).focus()}).title='Зачеркнуть запись'
+  })
+  function submit(){
+   const rows=[]
+   for(let i=0;i<fields.length;i++){
+    const a=inputs[i],v=a.value.trim(),n=v.replace(',','.').replace('−','-')
+    if((!v&&i<=6)||(v&&limits[i]&&(!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(n)||+n<limits[i][0]||+n>limits[i][1]))||(i===1&&!/^([01]?\d|2[0-3]):[0-5]\d$/.test(v))){
+     get('.signal').textContent=i===1?'Время ЧЧ:ММ':'Проверь графу';a.focus();return
+    }
+    if(v)rows.push(fields[i]+': '+v)
+   }
+   let txt=rows.join('\n')
+   if(p.sent===txt){get('.signal').textContent='Уже в журнале';return}
+   p.sent=txt;state.log.unshift({kind:'Сводка',time:stamp(),text:txt})
+   if(!write()){state.log.shift();delete p.sent;return}
+   hide();redraw('journal');launch('journal')
+  }
+ }
+ window.s12Open=(key,field=false)=>{
+  if(!ready){setTimeout(()=>window.s12Open(key,field),120);return}
+  outside=field;active=''
+  if(key==='close'){hide();return}
+  state.seen44??={};state.pads44??=[empty()];slot=state.current44??0
+  el.classList.toggle('outdoor',field);if(!el.open)el.showModal()
+  zoom=1
+  if(key==='library')library();else if(key==='board'||!docs[key])pad();else read(key,0)
+ }
+ document.getElementById('papers44').onclick=()=>window.s12Open('board')
+ document.addEventListener('keydown',e=>{
+  if(el.open){
+   e.stopImmediatePropagation()
+   if(e.key==='Escape'){e.preventDefault();hide()}
+   if(mode==='read'){if(e.key==='ArrowRight'&&page+1<docs[active].pages.length)read(active,page+1);if(e.key==='ArrowLeft'&&page)read(active,page-1)}
+  }else if(e.code==='KeyB'&&!e.ctrlKey&&!e.altKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();window.s12Open('board')}
+ },true)
+ if(true)window.s12Open('library')
+})()
+
+  </script>
+</html>

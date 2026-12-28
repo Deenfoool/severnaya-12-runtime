@@ -1,0 +1,25 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Северная-12 · V44</title>
+<style>body{margin:0;background:#0d2028;color:#edf6f6;font:17px/1.5 system-ui;display:grid;min-height:100svh;place-items:center}main{width:min(86%,540px);border-top:3px solid #ec8559;padding:24px 0}small{font:14px monospace;letter-spacing:2px;color:#99cace}h1{font-size:clamp(34px,7vw,60px);margin:18px 0 0}p{color:#becfd2;margin:6px 0 32px}button{background:#ff986c;border:none;padding:17px 24px;font:bold 17px system-ui;color:#12242c;cursor:pointer;border-radius:4px}button:disabled{opacity:.7}output{display:block;margin-top:18px}</style>
+<main><small>ПОЛЯРНАЯ СТАНЦИЯ &nbsp; / &nbsp; V44</small><h1>Северная-12</h1><p>Карта BDEngine · 500 × 500 м. 90 точек чтения, 46 текстов. Для работы с документами в игре нужен Полюс-90 3.2.0.</p><button>Скачать .bdengine · 33,5 МБ</button><output aria-live="polite"></output></main>
+<script>
+const button=document.querySelector('button'),statusLine=document.querySelector('output');
+button.onclick=async()=>{
+ button.disabled=true;
+ try{
+ const parts=[];
+ for(let i=1;i<=4;i++){
+ statusLine.textContent='Загрузка '+i+' из 4…';
+ const response=await fetch('station.00'+i+'?v=c549bdbd04d5');
+ if(!response.ok)throw Error();
+ parts.push(await response.arrayBuffer());
+ }
+ statusLine.textContent='Проверка карты…';
+ const blob=new Blob(parts,{type:'application/octet-stream'});
+ const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),b=>b.toString(16).padStart(2,'0')).join('');
+ if(hash!=='c549bdbd04d53a5a68d8668196128fcfa88cc2fb29023bfae02388efde3ce7a0')throw Error();
+ const a=document.createElement('a');a.download='Severnaya-12-v44-Station.bdengine';a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+ statusLine.textContent='Карта проверена. Скачивание началось.';
+ }catch{statusLine.textContent='Не удалось загрузить и проверить карту. Попробуйте ещё раз.'}
+ finally{button.disabled=false}
+};
+</script></html>
