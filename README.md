@@ -1,4 +1,17 @@
 # Северная-12 · Web Runtime
+ 
+## Северная-12 · V43
+
+[Скачать полную карту V43](https://deenfoool.github.io/severnaya-12-runtime/levels/v43/) · [Посмотреть вступление](https://deenfoool.github.io/severnaya-12-runtime/intro/Severnaya-12-Intro-Preview.html) · [ПОЛЮС-90](https://deenfoool.github.io/severnaya-12-runtime/terminal/Polus-90-v3.1.html)
+
+Карта 500 × 500 м с зимником, озером, полевым лагерем и аварийным убежищем. Страница загрузки собирает четыре части в один файл и проверяет SHA-256. Можно также [собрать карту локально](levels/v43/README.md).
+
+- [Вступление V04, УАЗ-452 V03 и траектория камеры](intro/). Браузерная анимация длится 50 секунд и использует геометрию V39 при высадке. Это отдельный прототип.
+- [Сценарии озвучки](dialogue/) для Андрея, Виктора, Елены и водителя.
+- [Логика смены и секторов, исходники и сборка терминала](https://github.com/Deenfoool/severnaya-12-mods). Интеграция логики V43 в Fabric пока не выполнена.
+- [Контрольные суммы](SHA256-v43.txt).
+
+Версия карты для ручной загрузки и версия, встроенная в старый просмотрщик, могут отличаться.
 
 Браузерный полигон для сцен **BDEngine**, построенный на Three.js. Работает на статическом GitHub Pages, без серверной обработки загруженных файлов.
 
@@ -55,3 +68,4 @@ JavaScript загружается как ES modules из CDN (версия Three
 
 ### 0.2.1
 `core/scene-builder.js` constructs/disposes scene resources; `systems/physics.js` owns collision indices; `player/movement.js` owns velocity and head bob; `ui/status.js` owns status/toasts/loading. Main coordinates these modules.
+
